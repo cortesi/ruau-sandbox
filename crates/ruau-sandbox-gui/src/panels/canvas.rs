@@ -66,6 +66,35 @@ fn paint(ui: &Ui, rect: Rect, commands: &[DrawCommand]) {
             } => {
                 painter.circle_filled(point(*center), radius.abs() * scale, color32(*color));
             }
+            DrawCommand::Ring {
+                center,
+                radius,
+                color,
+                width,
+            } => {
+                painter.circle_stroke(
+                    point(*center),
+                    radius.abs() * scale,
+                    Stroke::new(width * scale, color32(*color)),
+                );
+            }
+            DrawCommand::Polyline {
+                points,
+                color,
+                width,
+            } => {
+                painter.add(egui::Shape::line(
+                    points.iter().copied().map(point).collect(),
+                    Stroke::new(width * scale, color32(*color)),
+                ));
+            }
+            DrawCommand::Polygon { points, color } => {
+                painter.add(egui::Shape::convex_polygon(
+                    points.iter().copied().map(point).collect(),
+                    color32(*color),
+                    Stroke::NONE,
+                ));
+            }
             DrawCommand::Text {
                 position,
                 text,

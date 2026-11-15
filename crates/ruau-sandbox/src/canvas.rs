@@ -7,7 +7,7 @@ use ruau::{
     declaration::DeclarationSource,
     module::{Binding, Builder},
     vm::{
-        HostArgCursor, MultiValue, NativeModule, RuntimeError, ScopedValue, StashedClosure,
+        HostArgCursor, MultiValue, NativeModule, RuntimeError, Scope, ScopedValue, StashedClosure,
         module::ModuleValue,
     },
 };
@@ -23,6 +23,10 @@ pub const CANVAS_HEIGHT: f32 = 360.0;
 
 /// Maximum number of commands that one run records.
 pub const MAX_DRAW_COMMANDS: usize = 20_000;
+
+/// Maximum number of points that the commands of one run hold. A command
+/// without a list of points counts as one point.
+pub const MAX_DRAW_POINTS: usize = 100_000;
 
 /// The declaration of the module. The checker types each call of the module
 /// against it.
@@ -50,16 +54,33 @@ pub const CANVAS_DECLARATION: &str = r#"declare canvas: {
     --- Fills the circle with the center (`x`, `y`).
     circle: (x: number, y: number, radius: number, color: string?) -> (),
 
+    --- Draws the outline of the circle with the center (`x`, `y`).
+    ring: (
+        x: number, y: number, radius: number,
+        color: string?, width: number?
+    ) -> (),
+
+    --- Draws lines from point to point. `points` holds the x and the y
+    --- of each point in turn: { x1, y1, x2, y2, ... }.
+    polyline: (points: { number }, color: string?, width: number?) -> (),
+
+    --- Fills the convex polygon with the corners `points`, which holds
+    --- the x and the y of each corner in turn.
+    polygon: (points: { number }, color: string?) -> (),
+
     --- Draws `text` with its top left corner at (`x`, `y`).
     text: (
         x: number, y: number, text: string,
         color: string?, size: number?
     ) -> (),
 
-    --- Returns a color for a hue in degrees, and a saturation and a
-    --- lightness from 0 to 1. A color is `#rrggbb`, `#rrggbbaa`, or a
-    --- name such as `red`.
-    hsl: (hue: number, saturation: number, lightness: number) -> string,
+    --- Returns a color for a hue in degrees, and a saturation, a
+    --- lightness, and an opacity from 0 to 1. A color is `#rrggbb`,
+    --- `#rrggbbaa`, or a name such as `red`.
+    hsl: (
+        hue: number, saturation: number, lightness: number,
+        alpha: number?
+    ) -> string,
 
     --- Animates the canvas: the host calls `frame` before each repaint,
     --- with the seconds since the animation began and since the frame
@@ -226,6 +247,33 @@ pub enum DrawCommand {
         /// Fill color.
         color: Color,
     },
+    /// Draw the outline of a circle.
+    Ring {
+        /// Center point.
+        center: [f32; 2],
+        /// Radius.
+        radius: f32,
+        /// Stroke color.
+        color: Color,
+        /// Stroke width.
+        width: f32,
+    },
+    /// Draw lines from point to point.
+    Polyline {
+        /// The points, in order.
+        points: Vec<[f32; 2]>,
+        /// Stroke color.
+        color: Color,
+        /// Stroke width.
+        width: f32,
+    },
+    /// Fill a convex polygon.
+    Polygon {
+        /// The corners, in order.
+        points: Vec<[f32; 2]>,
+        /// Fill color.
+        color: Color,
+    },
     /// Draw text.
     Text {
         /// Top left corner.
@@ -237,6 +285,17 @@ pub enum DrawCommand {
         /// Font size.
         size: f32,
     },
+}
+
+impl DrawCommand {
+    /// The number of points that this command holds, for the limit on the
+    /// points of a run.
+    fn points(&self) -> usize {
+        match self {
+            Self::Polyline { points, .. } | Self::Polygon { points, .. } => points.len(),
+            _ => 1,
+        }
+    }
 }
 
 /// The commands of one run, shared between the host module and its caller.
@@ -256,6 +315,12 @@ impl CanvasLog {
         if commands.len() >= MAX_DRAW_COMMANDS {
             return Err(RuntimeError::runtime(format!(
                 "canvas holds at most {MAX_DRAW_COMMANDS} drawing commands"
+            )));
+        }
+        let points = commands.iter().map(DrawCommand::points).sum::<usize>();
+        if points + command.points() > MAX_DRAW_POINTS {
+            return Err(RuntimeError::runtime(format!(
+                "canvas holds at most {MAX_DRAW_POINTS} points"
             )));
         }
         commands.push(command);
@@ -359,6 +424,45 @@ pub fn native_module(log: &CanvasLog, frame: &FrameSlot) -> Arc<dyn NativeModule
     });
 
     let commands = log.clone();
+    builder.cursor_function("ring", binding(), move |mut args| {
+        let center = point_arguments(&mut args, "x", "y")?;
+        let radius = number_argument(&mut args, "radius")?;
+        let color = color_argument(&mut args, Color::DEFAULT)?;
+        let width = size_argument(&mut args, "width", 1.5)?;
+        args.finish()?;
+        commands.push(DrawCommand::Ring {
+            center,
+            radius,
+            color,
+            width,
+        })?;
+        Ok(MultiValue::new())
+    });
+
+    let commands = log.clone();
+    builder.cursor_function("polyline", binding(), move |mut args| {
+        let points = points_argument(&mut args, 2)?;
+        let color = color_argument(&mut args, Color::DEFAULT)?;
+        let width = size_argument(&mut args, "width", 1.5)?;
+        args.finish()?;
+        commands.push(DrawCommand::Polyline {
+            points,
+            color,
+            width,
+        })?;
+        Ok(MultiValue::new())
+    });
+
+    let commands = log.clone();
+    builder.cursor_function("polygon", binding(), move |mut args| {
+        let points = points_argument(&mut args, 3)?;
+        let color = color_argument(&mut args, Color::DEFAULT)?;
+        args.finish()?;
+        commands.push(DrawCommand::Polygon { points, color })?;
+        Ok(MultiValue::new())
+    });
+
+    let commands = log.clone();
     builder.cursor_function("text", binding(), move |mut args| {
         let position = point_arguments(&mut args, "x", "y")?;
         let text: String = args.required("text")?;
@@ -374,11 +478,17 @@ pub fn native_module(log: &CanvasLog, frame: &FrameSlot) -> Arc<dyn NativeModule
         Ok(MultiValue::new())
     });
 
-    builder.leaf_function(
+    builder.scoped_function_fn(
         "hsl",
         binding(),
-        |(hue, saturation, lightness): (f64, f64, f64)| {
-            Color::from_hsl(hue, saturation, lightness).hex()
+        |_scope: &Scope<'_>,
+         (hue, saturation, lightness, alpha): (f64, f64, f64, Option<f64>)|
+         -> Result<String, RuntimeError> {
+            let mut color = Color::from_hsl(hue, saturation, lightness);
+            if let Some(alpha) = alpha {
+                color.a = (clamp_unit(alpha) * 255.0).round() as u8;
+            }
+            Ok(color.hex())
         },
     );
 
@@ -411,6 +521,31 @@ fn number_argument(args: &mut HostArgCursor<'_, '_>, name: &str) -> Result<f32, 
             "canvas argument '{name}' is not a finite number"
         )))
     }
+}
+
+/// Decodes a required list of the x and the y of each point in turn, with
+/// at least `least` points.
+fn points_argument(
+    args: &mut HostArgCursor<'_, '_>,
+    least: usize,
+) -> Result<Vec<[f32; 2]>, RuntimeError> {
+    let numbers: Vec<f64> = args.required("points")?;
+    if numbers.len() % 2 != 0 || numbers.len() / 2 < least {
+        return Err(RuntimeError::runtime(format!(
+            "canvas argument 'points' holds an x and a y for each of at least {least} points"
+        )));
+    }
+    if numbers.iter().any(|number| !number.is_finite()) {
+        return Err(RuntimeError::runtime(
+            "canvas argument 'points' holds a number that is not finite",
+        ));
+    }
+    Ok(numbers
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[x, y]| [*x as f32, *y as f32])
+        .collect())
 }
 
 /// Decodes two required numbers, as a point or a size.

@@ -161,6 +161,33 @@ pub enum DrawCommand {
         /// Fill color.
         color: Color,
     },
+    /// Draw the outline of a circle.
+    Ring {
+        /// Center point.
+        center: [f32; 2],
+        /// Radius.
+        radius: f32,
+        /// Stroke color.
+        color: Color,
+        /// Stroke width.
+        width: f32,
+    },
+    /// Draw lines from point to point.
+    Polyline {
+        /// The points, in order.
+        points: Vec<[f32; 2]>,
+        /// Stroke color.
+        color: Color,
+        /// Stroke width.
+        width: f32,
+    },
+    /// Fill a convex polygon.
+    Polygon {
+        /// The corners, in order.
+        points: Vec<[f32; 2]>,
+        /// Fill color.
+        color: Color,
+    },
     /// Draw text.
     Text {
         /// Top left corner.

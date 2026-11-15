@@ -478,7 +478,7 @@ fn print_sink(prints: Arc<Mutex<Vec<String>>>) -> PrintSink {
 #[cfg(test)]
 mod tests {
     use super::{RunLimits, message_site, run, start};
-    use crate::project::Project;
+    use crate::{canvas::DrawCommand, project::Project};
 
     #[test]
     fn a_runtime_error_message_names_its_site() {
@@ -627,6 +627,55 @@ mod tests {
             "{}",
             failure.message
         );
+    }
+
+    #[test]
+    fn the_canvas_draws_rings_lines_through_points_and_polygons() {
+        let source = "--!strict\n\
+            canvas.ring(10, 20, 5, \"red\", 2)\n\
+            canvas.polyline({ 0, 0, 10, 0, 10, 10 }, canvas.hsl(0, 1, 0.5, 0.5))\n\
+            canvas.polygon({ 0, 0, 10, 0, 5, 8 })\n";
+        let outcome = run(&Project::single(source), RunLimits::default());
+        assert!(outcome.is_ok(), "{:?}", outcome.diagnostics);
+        let [
+            DrawCommand::Ring { radius, width, .. },
+            DrawCommand::Polyline {
+                points: line,
+                color,
+                ..
+            },
+            DrawCommand::Polygon {
+                points: corners, ..
+            },
+        ] = outcome.canvas.as_slice()
+        else {
+            panic!("unexpected commands: {:?}", outcome.canvas);
+        };
+        assert_eq!((*radius, *width), (5.0, 2.0));
+        assert_eq!(line.as_slice(), [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]);
+        assert_eq!((color.r, color.a), (255, 128));
+        assert_eq!(corners.len(), 3);
+
+        for bad in [
+            "canvas.polyline({ 0, 0, 1 })",
+            "canvas.polygon({ 0, 0, 1, 1 })",
+            "canvas.polyline({ 0, 0, 1, 0 / 0 })",
+        ] {
+            let outcome = run(&Project::single(bad), RunLimits::default());
+            let failure = outcome.failure.expect("the call fails");
+            assert!(failure.message.contains("'points'"), "{}", failure.message);
+        }
+    }
+
+    #[test]
+    fn the_canvas_bounds_the_points_of_a_run() {
+        let source = "local points = {}\n\
+            for i = 1, 2000 do points[i] = i end\n\
+            for _ = 1, 200 do canvas.polyline(points) end\n";
+        let outcome = run(&Project::single(source), RunLimits::default());
+        let failure = outcome.failure.expect("the run fails");
+        assert!(failure.message.contains("points"), "{}", failure.message);
+        assert_eq!(outcome.canvas.len(), 100);
     }
 
     #[test]
