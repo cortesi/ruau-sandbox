@@ -78,12 +78,23 @@ impl Analysis {
         // An expression that failed the check has the error type, which
         // says nothing more than the diagnostic at the same place.
         let summary = |ty| Some(types.arena.summary(ty)).filter(|text| text != ERROR_TYPE);
-        if let Some(binding) = find_binding_at_position(module, position)
-            && let Some(ty) = binding.ty
-        {
-            return summary(ty).map(|text| format!("{}: {text}", binding.name));
-        }
-        type_at_position(module, position).and_then(summary)
+        let here = || type_at_position(module, position).and_then(summary);
+        let Some(binding) = find_binding_at_position(module, position) else {
+            return here();
+        };
+        // At a use of a name, the type of the expression is the type that
+        // the name has there, after each refinement. At its declaration
+        // there is no such expression, and the binding has the type.
+        let declared_here = binding
+            .declaration_location
+            .is_some_and(|location| (location.begin..location.end).contains(&position));
+        let declared = || binding.ty.and_then(summary);
+        let text = if declared_here {
+            declared()
+        } else {
+            here().or_else(declared)
+        };
+        text.map(|text| format!("{}: {text}", binding.name))
     }
 }
 
@@ -238,6 +249,36 @@ mod tests {
         assert_eq!(analysis.hover("main", 4, 8), None);
         assert_eq!(analysis.hover("main", 99, 1), None);
         assert_eq!(analysis.hover("absent", 1, 1), None);
+    }
+
+    #[test]
+    fn hover_shows_the_refined_type_of_a_name() {
+        let source = "--!strict\n\
+            type Shape = { kind: \"circle\", radius: number } | { kind: \"rect\", side: number }\n\
+            local function area(shape: Shape, limit: number?): number\n\
+            \tif limit then\n\
+            \t\tprint(limit)\n\
+            \tend\n\
+            \tif shape.kind == \"circle\" then\n\
+            \t\treturn shape.radius\n\
+            \tend\n\
+            \treturn shape.side\n\
+            end\n";
+        let analysis = analyze(&Project::single(source));
+        assert!(analysis.is_ok(), "{:?}", analysis.diagnostics);
+        // The parameter is optional where it is declared, and a number
+        // inside the branch that tests it.
+        assert_eq!(
+            analysis.hover("main", 3, 35).as_deref(),
+            Some("limit: nil | number")
+        );
+        assert_eq!(
+            analysis.hover("main", 5, 9).as_deref(),
+            Some("limit: number")
+        );
+        let narrowed = analysis.hover("main", 8, 10).expect("a hover");
+        assert!(narrowed.contains("radius"), "{narrowed}");
+        assert!(!narrowed.contains("side"), "{narrowed}");
     }
 
     #[test]
