@@ -10,14 +10,11 @@ use anyhow::Context;
 use clap::Parser;
 use egui::{CursorIcon, Margin, Rect, Sense, Ui, UiBuilder};
 use eguidev::{
-    DevMcp, DiagnosticError, FixtureError, FixtureResponse, FixtureSpec, FrameGuard, WidgetMeta,
-    WidgetRole, WidgetRoleMeta, capture_layout, track_response,
+    DevMcp, FrameGuard, WidgetMeta, WidgetRole, WidgetRoleMeta, capture_layout, track_response,
 };
-#[cfg(all(not(target_arch = "wasm32"), feature = "devtools"))]
-use eguidev_runtime::attach as attach_runtime;
-use ruau_sandbox::{EXAMPLES, Severity, example};
-use serde_json::{Value, json};
 
+#[cfg(not(target_arch = "wasm32"))]
+mod automation;
 mod editor;
 mod highlight;
 mod layout;
@@ -37,9 +34,6 @@ pub const APP_TITLE: &str = "Ruau Sandbox";
 
 /// Longest time that one frame of an animation covers, in seconds.
 const MAX_FRAME_SECONDS: f64 = 0.1;
-
-/// Identifier of the example with deliberate type errors.
-const ERROR_EXAMPLE: &str = "type-errors";
 
 /// The command line of the native app.
 #[cfg(not(target_arch = "wasm32"))]
@@ -104,8 +98,15 @@ impl SandboxApp {
         let mut state = state;
         state.set_autoplay(!enable_mcp);
         let state = Arc::new(Mutex::new(state));
+        // The web build has no automation: its state holds a VM, and on
+        // wasm32 a VM does not move between threads, as the handlers of
+        // eguidev need.
+        #[cfg(not(target_arch = "wasm32"))]
+        let devmcp = automation::build_devmcp(enable_mcp, &state);
+        #[cfg(target_arch = "wasm32")]
+        let devmcp = DevMcp::new();
         Self {
-            devmcp: build_devmcp(enable_mcp, &state),
+            devmcp,
             state,
             split_drag_start_width: None,
         }
@@ -283,107 +284,6 @@ fn validate_devtools(enable_mcp: bool) -> anyhow::Result<()> {
 
     let _ = enable_mcp;
     Ok(())
-}
-
-/// Builds the eguidev handle: one fixture for each example, and a
-/// diagnostic that describes the state.
-fn build_devmcp(enable_mcp: bool, state: &Arc<Mutex<AppState>>) -> DevMcp {
-    let state_for_handler = Arc::clone(state);
-    let state_for_diagnostic = Arc::clone(state);
-    let mut fixtures = vec![
-        FixtureSpec::new("sandbox.default", "The first example, after its run.")
-            .ready("editor.source"),
-        FixtureSpec::new("sandbox.error", "The example with deliberate type errors.")
-            .ready("problems.0"),
-    ];
-    for example in EXAMPLES {
-        fixtures.push(
-            FixtureSpec::new(
-                format!("example.{}", example.slug),
-                format!("The example `{}`, after its run.", example.title),
-            )
-            .ready("editor.source"),
-        );
-    }
-    let devmcp = DevMcp::new()
-        .fixtures(fixtures)
-        .expect("hard-coded sandbox fixture specs are valid")
-        .on_fixture_runtime(move |call| {
-            let mut state = state_for_handler
-                .lock()
-                .map_err(|err| FixtureError::new("state_lock", err.to_string()))?;
-            let slug = match call.name.as_str() {
-                "sandbox.default" => EXAMPLES[0].slug,
-                "sandbox.error" => ERROR_EXAMPLE,
-                name => name.strip_prefix("example.").unwrap_or(name),
-            };
-            let example = example(slug).ok_or_else(|| {
-                FixtureError::new("sandbox_fixture", format!("unknown fixture: {}", call.name))
-            })?;
-            // A fixture is a baseline: it also resets what an example load
-            // keeps.
-            let autoplay = state.autoplay;
-            *state = AppState::from_example(example);
-            state.set_autoplay(autoplay);
-            Ok(FixtureResponse::new())
-        })
-        .expect("hard-coded sandbox fixture handler is unique")
-        .diagnostic("sandbox.state", move || {
-            let state = state_for_diagnostic
-                .lock()
-                .map_err(|err| DiagnosticError::new("state_lock", err.to_string()))?;
-            Ok(sandbox_diagnostic(&state))
-        })
-        .expect("hard-coded sandbox diagnostic name is unique");
-
-    #[cfg(all(not(target_arch = "wasm32"), feature = "devtools"))]
-    if enable_mcp {
-        return attach_runtime(devmcp);
-    }
-
-    let _ = enable_mcp;
-    devmcp
-}
-
-/// Describes the state for smoke tests and failure bundles.
-fn sandbox_diagnostic(state: &AppState) -> Value {
-    let count = |severity: Severity| {
-        state
-            .analysis
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.severity == severity)
-            .count()
-    };
-    let last_run = state.last_run.as_ref().map(|record| {
-        json!({
-            "number": record.number,
-            "ok": record.outcome.is_ok(),
-            "started": record.outcome.stats.is_some(),
-            "output_lines": record.outcome.output.len(),
-            "returned": record.outcome.returned.len(),
-            "canvas_commands": record.outcome.canvas.len(),
-            "gas_spent": record.outcome.stats.map(|stats| stats.gas_spent),
-            "failure": record.outcome.failure.as_ref().map(|failure| failure.message.clone()),
-        })
-    });
-    json!({
-        "example": state.example.map(|example| example.slug),
-        "modified": state.modified,
-        "modules": state
-            .project
-            .files
-            .iter()
-            .map(|file| file.name.clone())
-            .collect::<Vec<_>>(),
-        "active": state.active_file().name,
-        "check": {
-            "ok": state.analysis.is_ok(),
-            "errors": count(Severity::Error),
-            "warnings": count(Severity::Warning),
-        },
-        "last_run": last_run,
-    })
 }
 
 #[cfg(test)]
