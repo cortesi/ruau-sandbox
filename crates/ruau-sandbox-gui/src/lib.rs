@@ -14,7 +14,7 @@ use egui::{
     CursorIcon, Galley, Key, KeyboardShortcut, Margin, Modifiers, Rect, RichText, Sense, Stroke,
     TextBuffer, TextEdit, TextStyle, Ui, UiBuilder, text_edit::TextEditOutput,
 };
-use eguicode::highlight::Language;
+use egui_ruau::highlight::Language;
 use eguidev::{
     DevMcp, DevUiExt, DiagnosticError, FixtureError, FixtureResponse, FixtureSpec, FrameGuard,
     WidgetMeta, WidgetRole, WidgetRoleMeta, WidgetValue, capture_layout,
@@ -169,7 +169,7 @@ impl SandboxApp {
 
             let code_theme = highlight::code_theme();
             let marks = highlight::diagnostics_to_marks(&state.check_result.diagnostics);
-            let mut layouter = eguicode::layouter(&code_theme, Language::Luau, &marks);
+            let mut layouter = egui_ruau::layouter(&code_theme, Language::Luau, &marks);
 
             let line_count = state.source.lines().count().max(1);
             let editor_height = ui.available_height().max(0.0);
@@ -689,8 +689,8 @@ fn show_editor_text(
     ui: &mut Ui,
     source: &mut String,
     viewport: Rect,
-    code_theme: &eguicode::CodeTheme,
-    marks: &eguicode::Marks,
+    code_theme: &egui_ruau::CodeTheme,
+    marks: &egui_ruau::Marks,
     line_count: usize,
     layouter: &mut dyn FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<Galley>,
 ) -> egui::Response {
@@ -728,7 +728,7 @@ fn show_editor_text(
     let response = output.response.response.clone();
 
     paint_gutter_chrome(ui, &output, gutter_width);
-    eguicode::paint_gutter(ui, &output, code_theme, marks);
+    egui_ruau::paint_gutter(ui, &output, code_theme, marks);
     track_response(
         "editor.source",
         &response,
@@ -747,7 +747,7 @@ fn show_editor_text(
     response
 }
 
-/// Paints the gutter's background fill and divider line. `eguicode`'s own
+/// Paints the gutter's background fill and divider line. `egui-ruau`'s own
 /// `paint_gutter` only draws the numbers; the sandbox keeps its own chrome
 /// around them.
 fn paint_gutter_chrome(ui: &Ui, output: &TextEditOutput, gutter_width: f32) {

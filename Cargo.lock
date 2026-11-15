@@ -1178,6 +1178,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "egui-ruau"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "ruau-highlight",
+]
+
+[[package]]
 name = "egui-wgpu"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1249,14 +1257,6 @@ dependencies = [
  "skrifa",
  "sys-locale",
  "unicode-script",
-]
-
-[[package]]
-name = "eguicode"
-version = "0.1.0"
-dependencies = [
- "egui",
- "ruau-highlight",
 ]
 
 [[package]]
@@ -3602,7 +3602,7 @@ dependencies = [
  "console_error_panic_hook",
  "eframe",
  "egui",
- "eguicode",
+ "egui-ruau",
  "eguidev",
  "eguidev_runtime",
  "ruau-sandbox",

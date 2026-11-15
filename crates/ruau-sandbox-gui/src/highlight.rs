@@ -1,7 +1,7 @@
-//! Editor syntax highlighting and diagnostic marks, built on `eguicode` and
+//! Editor syntax highlighting and diagnostic marks, built on `egui-ruau` and
 //! `ruau-highlight`.
 
-use eguicode::{
+use egui_ruau::{
     CodeTheme, LineMark, MarkStyle, Marks, Severity as MarkSeverity, SpanMark, highlight::Class,
 };
 use ruau_sandbox::{Diagnostic, Severity};
@@ -14,7 +14,7 @@ pub fn editor_font() -> egui::FontId {
 }
 
 /// Classes that keep the sandbox's plain source color: the lexer-based
-/// classifier distinguishes more classes than the scanner `eguicode`
+/// classifier distinguishes more classes than the scanner `egui-ruau`
 /// replaces, but the sandbox palette only ever painted keywords, numbers,
 /// strings, comments, and builtins apart from plain text.
 const PLAIN_CLASSES: [Class; 10] = [
@@ -67,7 +67,7 @@ pub fn code_theme() -> CodeTheme {
     code_theme
 }
 
-/// Converts sandbox diagnostics into `eguicode` marks: a background fill for
+/// Converts sandbox diagnostics into `egui-ruau` marks: a background fill for
 /// each diagnostic's line, plus an underline for its span.
 #[must_use]
 pub fn diagnostics_to_marks(diagnostics: &[Diagnostic]) -> Marks {
@@ -91,7 +91,7 @@ pub fn diagnostics_to_marks(diagnostics: &[Diagnostic]) -> Marks {
 
 #[cfg(test)]
 mod tests {
-    use eguicode::highlight::{self, Language};
+    use egui_ruau::highlight::{self, Language};
     use ruau_sandbox::check;
 
     use super::{code_theme, diagnostics_to_marks};
@@ -103,7 +103,7 @@ mod tests {
         let code_theme = code_theme();
         let marks = diagnostics_to_marks(&[]);
         let highlights = highlight::highlight(source, Language::Luau);
-        let job = eguicode::layout_job(source, &highlights, &code_theme, &marks);
+        let job = egui_ruau::layout_job(source, &highlights, &code_theme, &marks);
         let colors = job
             .sections
             .iter()
@@ -123,7 +123,7 @@ mod tests {
         let code_theme = code_theme();
         let marks = diagnostics_to_marks(&[]);
         let highlights = highlight::highlight(source, Language::Luau);
-        let job = eguicode::layout_job(source, &highlights, &code_theme, &marks);
+        let job = egui_ruau::layout_job(source, &highlights, &code_theme, &marks);
         let colors = job
             .sections
             .iter()
@@ -143,7 +143,7 @@ mod tests {
         let code_theme = code_theme();
         let marks = diagnostics_to_marks(&check(source).diagnostics);
         let highlights = highlight::highlight(source, Language::Luau);
-        let job = eguicode::layout_job(source, &highlights, &code_theme, &marks);
+        let job = egui_ruau::layout_job(source, &highlights, &code_theme, &marks);
 
         assert_eq!(job.text, source, "layout must reconstruct the source");
         assert!(

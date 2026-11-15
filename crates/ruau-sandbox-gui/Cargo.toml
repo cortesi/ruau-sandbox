@@ -31,7 +31,7 @@ ruau-sandbox.workspace = true
 anyhow = "1.0.100"
 eframe = { version = "0.37.0", features = ["glow"] }
 egui = "0.37.0"
-eguicode = { path = "../../../../public/eguicode/crates/eguicode" }
+egui-ruau = { path = "../../../../public/egui-ruau/crates/egui-ruau" }
 eguidev = { version = "0.1.0", path = "../../../../public/eguidev/crates/eguidev" }
 eguidev_runtime = { version = "0.1.0", path = "../../../../public/eguidev/crates/eguidev_runtime", optional = true }
 serde_json = "1.0"
