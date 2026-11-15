@@ -12,7 +12,7 @@ Checker, compiler, and executor behind the Ruau sandbox UI.
 - Publish: crates.io
 - Workspace dependencies: none
 - Workspace dependents: ruau-sandbox-gui
-- Items: 46
+- Items: 50
 - Exposes: none
 
 ## ruau-sandbox-gui
@@ -24,8 +24,8 @@ egui frontend for the Ruau sandbox.
 - Binaries: ruau-sandbox-gui, ruau-sandbox-web
 - Workspace dependencies: ruau-sandbox
 - Workspace dependents: none
-- Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::RunRecord, crate::state::Tab
-- Items: 21
+- Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::Playback, crate::state::RunRecord, crate::state::Tab
+- Items: 26
 - Exposes: anyhow, eframe, eguidev, ruau-sandbox
 
 ## Binary-only packages

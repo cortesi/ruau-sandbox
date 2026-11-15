@@ -2,6 +2,7 @@
 
 use std::{
     cmp::Reverse,
+    fmt,
     sync::{Arc, Mutex},
 };
 
@@ -9,12 +10,15 @@ use ruau::{
     bytecode::{CompileError, CompileOptions, disassembly::disassemble_chunk},
     source::{ModuleId, Source, SourceMetadata},
     surface::{PrepareGraphError, PreparedRunError, VmConfig},
-    vm::{Ambient, CallOptions, ExecError, Limits, PrintSink, SinkQuota, TracebackFrame, Vm},
+    vm::{
+        Ambient, CallOptions, ExecError, Limits, PrintSink, SinkQuota, StashedClosure,
+        TracebackFrame, Vm,
+    },
 };
 
 use crate::{
     analysis::diagnostics_from_graph,
-    canvas::DrawCommand,
+    canvas::{CanvasLog, DrawCommand},
     diagnostic::{Diagnostic, SourceSpan, diagnostics_are_ok},
     host::Host,
     project::{ENTRY_MODULE, Project, module_name},
@@ -39,7 +43,7 @@ pub struct RunLimits {
 impl Default for RunLimits {
     fn default() -> Self {
         Self {
-            gas: 20_000_000,
+            gas: 50_000_000,
             memory_bytes: 32 * 1024 * 1024,
         }
     }
@@ -125,15 +129,123 @@ impl RunOutcome {
     }
 }
 
+/// A program whose script gave the host a function to call for each frame
+/// of an animation. It holds the VM of the run, with the state of the
+/// script.
+pub struct Animation {
+    /// The VM that ran the script.
+    vm: Vm,
+    /// The function that the script gave to `canvas.animate`.
+    frame: StashedClosure,
+    /// The drawing commands of the `canvas` host module.
+    canvas: CanvasLog,
+    /// The project that the VM runs.
+    project: Project,
+    /// Memory budget of the VM, in bytes.
+    memory_bytes: usize,
+}
+
+impl fmt::Debug for Animation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Animation").finish_non_exhaustive()
+    }
+}
+
+/// What one frame of an animation did.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FrameOutcome {
+    /// Lines that the frame printed.
+    pub output: Vec<String>,
+    /// Gas units that the frame spent.
+    pub gas_spent: u64,
+    /// Whether the gas budget of the frame ended it.
+    pub out_of_gas: bool,
+    /// Peak of the memory that the VM charged since it started, in bytes.
+    pub peak_memory_bytes: usize,
+    /// Gas of the frame by source line, largest first.
+    pub gas_profile: Vec<GasLine>,
+    /// Drawing commands on the canvas after the frame.
+    pub canvas: Vec<DrawCommand>,
+    /// The runtime error that ended the frame. A frame that its gas budget
+    /// ended has none.
+    pub failure: Option<RuntimeFailure>,
+    /// The diagnostic that marks the runtime error.
+    pub diagnostic: Option<Diagnostic>,
+}
+
+impl Animation {
+    /// Calls the function of the animation for one frame, `time` seconds
+    /// after the animation began and `delta` seconds after the frame before,
+    /// with a budget of `gas` units.
+    pub fn frame(&mut self, time: f64, delta: f64, gas: u64) -> FrameOutcome {
+        let mut limits = Limits::metered(gas, self.memory_bytes);
+        limits.gas_profile = true;
+        let prints = Arc::new(Mutex::new(Vec::<String>::new()));
+        let options = CallOptions::new()
+            .limits(limits)
+            .print_sink_with_quota(print_sink(Arc::clone(&prints)), print_quota());
+        let frame = &self.frame;
+        // A script error comes back from the protected call, with its
+        // traceback. An error that a script cannot catch, such as the end of
+        // the gas budget, ends the step.
+        let mut failure = None;
+        let result = self.vm.step_with(&options, |scope| {
+            let function = scope.fetch_function(frame)?;
+            if let Err(error) = scope.call_protected::<_, ()>(function, (time, delta))? {
+                failure = Some(RuntimeFailure {
+                    message: error.message(scope),
+                    traceback: error.frames().iter().map(self::frame).collect(),
+                });
+            }
+            Ok(())
+        });
+
+        let gas_spent = self.vm.gas_spent();
+        if let Err(error) = result {
+            failure = Some(RuntimeFailure {
+                message: error.message().to_owned(),
+                traceback: Vec::new(),
+            });
+        }
+        // The end of the budget is not an error of the script: the host
+        // stops the animation, and can give it more gas.
+        let out_of_gas = failure.is_some() && gas_spent >= gas;
+        if out_of_gas {
+            failure = None;
+        }
+        FrameOutcome {
+            output: prints
+                .lock()
+                .map(|prints| prints.clone())
+                .unwrap_or_default(),
+            gas_spent,
+            out_of_gas,
+            peak_memory_bytes: self.vm.peak_heap_bytes(),
+            gas_profile: gas_profile(&self.vm),
+            canvas: self.canvas.snapshot(),
+            diagnostic: failure
+                .as_ref()
+                .map(|failure| diagnostic_from_failure(&self.project, failure)),
+            failure,
+        }
+    }
+}
+
 /// Checks `project`, compiles it, and runs its entry module within `limits`.
+/// An animation that the script started is dropped.
 #[must_use]
 pub fn run(project: &Project, limits: RunLimits) -> RunOutcome {
+    start(project, limits).0
+}
+
+/// Checks `project`, compiles it, and runs its entry module within `limits`.
+/// Returns the animation that the script started with `canvas.animate`, when
+/// the run ended without an error.
+#[must_use]
+pub fn start(project: &Project, limits: RunLimits) -> (RunOutcome, Option<Animation>) {
     let entry_error = |message: String| {
-        RunOutcome::rejected(vec![Diagnostic::error(
-            ENTRY_MODULE,
-            SourceSpan::start(),
-            message,
-        )])
+        let diagnostic = Diagnostic::error(ENTRY_MODULE, SourceSpan::start(), message);
+        (RunOutcome::rejected(vec![diagnostic]), None)
     };
     let Some(entry) = project.entry() else {
         return entry_error("the project has no module".to_owned());
@@ -146,7 +258,10 @@ pub fn run(project: &Project, limits: RunLimits) -> RunOutcome {
         .with_metadata(SourceMetadata::new(entry.display_name()));
     let prepared = match host.surface.prepare_graph_ready(source) {
         Ok(prepared) => prepared,
-        Err(error) => return RunOutcome::rejected(diagnostics_from_prepare_error(project, &error)),
+        Err(error) => {
+            let diagnostics = diagnostics_from_prepare_error(project, &error);
+            return (RunOutcome::rejected(diagnostics), None);
+        }
     };
 
     let mut vm_limits = Limits::metered(limits.gas, limits.memory_bytes);
@@ -158,13 +273,8 @@ pub fn run(project: &Project, limits: RunLimits) -> RunOutcome {
     };
 
     let prints = Arc::new(Mutex::new(Vec::<String>::new()));
-    let options = CallOptions::new().print_sink_with_quota(
-        print_sink(Arc::clone(&prints)),
-        SinkQuota {
-            max_bytes: Some(PRINT_MAX_BYTES),
-            max_calls: Some(PRINT_MAX_CALLS),
-        },
-    );
+    let options =
+        CallOptions::new().print_sink_with_quota(print_sink(Arc::clone(&prints)), print_quota());
     let result = prepared.run_with_options(&mut vm, options);
 
     let mut outcome = RunOutcome {
@@ -178,7 +288,7 @@ pub fn run(project: &Project, limits: RunLimits) -> RunOutcome {
             limits,
         }),
         gas_profile: gas_profile(&vm),
-        canvas: host.canvas.take(),
+        canvas: host.canvas.snapshot(),
         ..RunOutcome::default()
     };
     match result {
@@ -196,7 +306,26 @@ pub fn run(project: &Project, limits: RunLimits) -> RunOutcome {
             outcome.failure = Some(failure);
         }
     }
-    outcome
+    let animation = host
+        .frame
+        .take()
+        .filter(|_| outcome.is_ok())
+        .map(|frame| Animation {
+            vm,
+            frame,
+            canvas: host.canvas,
+            project: project.clone(),
+            memory_bytes: limits.memory_bytes,
+        });
+    (outcome, animation)
+}
+
+/// The quota of `print` output of one call into the VM.
+fn print_quota() -> SinkQuota {
+    SinkQuota {
+        max_bytes: Some(PRINT_MAX_BYTES),
+        max_calls: Some(PRINT_MAX_CALLS),
+    }
 }
 
 /// The bytecode listing of the module named `file`, compiled at
@@ -348,7 +477,7 @@ fn print_sink(prints: Arc<Mutex<Vec<String>>>) -> PrintSink {
 
 #[cfg(test)]
 mod tests {
-    use super::{RunLimits, message_site, run};
+    use super::{RunLimits, message_site, run, start};
     use crate::project::Project;
 
     #[test]
@@ -419,6 +548,85 @@ mod tests {
         assert_eq!(outcome.returned, ["1", "{ x = \"y\" }"]);
         assert_eq!(outcome.canvas.len(), 1);
         assert!(!outcome.gas_profile.is_empty());
+    }
+
+    /// A script that counts its frames, draws one circle for each, and
+    /// fails at its fourth frame.
+    const ANIMATED: &str = "--!strict\n\
+        local frames = 0\n\
+        canvas.animate(function(time: number, delta: number)\n\
+        \tframes += 1\n\
+        \tif frames == 4 then\n\
+        \t\terror(\"frame four\")\n\
+        \tend\n\
+        \tcanvas.circle(time * 10, delta * 100, frames)\n\
+        \tprint(frames)\n\
+        end)\n\
+        print(\"started\")\n";
+
+    #[test]
+    fn an_animation_calls_its_function_for_each_frame() {
+        let (outcome, animation) = start(&Project::single(ANIMATED), RunLimits::default());
+        assert!(outcome.is_ok(), "{:?}", outcome.diagnostics);
+        assert_eq!(outcome.output, ["started"]);
+        assert!(outcome.canvas.is_empty());
+        let mut animation = animation.expect("the script started an animation");
+
+        // The state of the script and the canvas last from frame to frame.
+        let first = animation.frame(0.0, 0.5, 10_000);
+        assert_eq!(first.output, ["1"]);
+        assert_eq!(first.canvas.len(), 1);
+        assert!(first.gas_spent > 0 && first.gas_spent < 10_000);
+        assert!(!first.gas_profile.is_empty());
+        let second = animation.frame(0.5, 0.5, 10_000);
+        assert_eq!(second.output, ["2"]);
+        assert_eq!(second.canvas.len(), 2);
+        assert_eq!(second.gas_spent, first.gas_spent);
+
+        // A frame without gas ends, and the animation goes on after it.
+        let starved = animation.frame(1.0, 0.5, 3);
+        assert!(starved.out_of_gas);
+        assert_eq!(starved.gas_spent, 3);
+        assert!(starved.failure.is_none());
+
+        // The starved frame had counted itself, so this is the fourth.
+        let failed = animation.frame(1.0, 0.5, 10_000);
+        let failure = failed.failure.expect("the fourth frame fails");
+        assert_eq!(failure.message, "main.luau:6: frame four");
+        assert!(!failed.out_of_gas);
+        let diagnostic = failed.diagnostic.expect("the failure has a diagnostic");
+        assert_eq!(
+            (diagnostic.file.as_str(), diagnostic.span.line),
+            ("main", 6)
+        );
+    }
+
+    #[test]
+    fn a_run_without_an_animation_or_with_an_error_has_none() {
+        let (_, animation) = start(&Project::single("print(1)"), RunLimits::default());
+        assert!(animation.is_none());
+
+        let failing = "canvas.animate(function() end)\nerror(\"boom\")";
+        let (outcome, animation) = start(&Project::single(failing), RunLimits::default());
+        assert!(outcome.failure.is_some());
+        assert!(animation.is_none());
+    }
+
+    #[test]
+    fn animate_takes_one_function() {
+        let analysis = crate::analyze(&Project::single("--!strict\ncanvas.animate(1)\n"));
+        assert!(!analysis.is_ok());
+        // The check does not see through `any`, so the host module checks.
+        let outcome = run(
+            &Project::single("canvas.animate(1 :: any)"),
+            RunLimits::default(),
+        );
+        let failure = outcome.failure.expect("the call fails");
+        assert!(
+            failure.message.contains("canvas.animate"),
+            "{}",
+            failure.message
+        );
     }
 
     #[test]

@@ -392,10 +392,7 @@ fn gas_hover(context: &TextContext<'_>, lines: &[Rect], pointer: Pos2) -> Option
         .position(|row| row.y_range().contains(pointer.y))?;
     let gas = *context.gas.lines.get(&(index + 1))?;
     let share = gas as f64 * 100.0 / context.gas.total.max(1) as f64;
-    Some(format!(
-        "{} gas on this line in the last run ({share:.1}% of the run)",
-        widgets::grouped(gas)
-    ))
+    Some(format!("{} gas · {share:.1}%", widgets::grouped(gas)))
 }
 
 /// Scrolls to the one-based `line`, and puts the text cursor at its start.

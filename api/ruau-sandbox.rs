@@ -48,6 +48,21 @@ impl Analysis {
     pub fn is_ok(&self) -> bool;
 }
 
+/// A program whose script gave the host a function to call for each frame
+/// of an animation. It holds the VM of the run, with the state of the
+/// script.
+#[derive(Debug)]
+pub struct Animation {/* private fields */}
+
+impl Animation {
+    /// Calls the function of the animation for one frame, `time` seconds
+    /// after the animation began and `delta` seconds after the frame before,
+    /// with a budget of `gas` units.
+    pub fn frame(&mut self, time: f64, delta: f64, gas: u64) -> FrameOutcome;
+}
+
+impl !Sync for Animation {}
+
 /// Color of a drawing command.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Color {
@@ -175,6 +190,10 @@ pub struct Example {
     pub files: &'static [(&'static str, &'static str)],
     /// What the sandbox does with the example.
     pub expect: Expectation,
+    /// The gas budget that the example runs with, when it is not the budget
+    /// that the user selected. An example sets it to show a run that spends
+    /// its budget.
+    pub gas: Option<u64>,
 }
 
 impl Example {
@@ -203,6 +222,28 @@ pub struct Frame {
     pub line: Option<usize>,
     /// Name of the function, when it has one.
     pub function: Option<String>,
+}
+
+/// What one frame of an animation did.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FrameOutcome {
+    /// Lines that the frame printed.
+    pub output: Vec<String>,
+    /// Gas units that the frame spent.
+    pub gas_spent: u64,
+    /// Whether the gas budget of the frame ended it.
+    pub out_of_gas: bool,
+    /// Peak of the memory that the VM charged since it started, in bytes.
+    pub peak_memory_bytes: usize,
+    /// Gas of the frame by source line, largest first.
+    pub gas_profile: Vec<GasLine>,
+    /// Drawing commands on the canvas after the frame.
+    pub canvas: Vec<DrawCommand>,
+    /// The runtime error that ended the frame. A frame that its gas budget
+    /// ended has none.
+    pub failure: Option<RuntimeFailure>,
+    /// The diagnostic that marks the runtime error.
+    pub diagnostic: Option<Diagnostic>,
 }
 
 /// Gas that a run spent at one source line.
@@ -378,5 +419,12 @@ pub fn example(slug: &str) -> Option<&'static Example>;
 pub fn host_declarations() -> Vec<(&'static str, &'static str)>;
 
 /// Checks `project`, compiles it, and runs its entry module within `limits`.
+/// An animation that the script started is dropped.
 #[must_use]
 pub fn run(project: &Project, limits: RunLimits) -> RunOutcome;
+
+/// Checks `project`, compiles it, and runs its entry module within `limits`.
+/// Returns the animation that the script started with `canvas.animate`, when
+/// the run ended without an error.
+#[must_use]
+pub fn start(project: &Project, limits: RunLimits) -> (RunOutcome, Option<Animation>);

@@ -34,7 +34,12 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
 }
 
 /// Shows the state of the run, and the resources that it used.
-fn show_summary(ui: &mut Ui, state: &AppState, record: &RunRecord) {
+fn show_summary(ui: &mut Ui, state: &mut AppState, record: &RunRecord) {
+    let playback = state
+        .playback
+        .as_ref()
+        .map(|playback| (playback.playing, playback.out_of_gas, playback.frames));
+    let mut action = None;
     eguidev::container(ui, "output.summary", |ui| {
         ui.horizontal(|ui| {
             let (status, color) = if record.outcome.stats.is_none() {
@@ -42,7 +47,12 @@ fn show_summary(ui: &mut Ui, state: &AppState, record: &RunRecord) {
             } else if record.outcome.failure.is_some() {
                 ("failed", theme::BAD)
             } else {
-                ("ok", theme::GOOD)
+                match playback {
+                    Some((_, true, _)) => ("out of gas", theme::WARN),
+                    Some((true, _, _)) => ("animating", theme::GOOD),
+                    Some((false, _, _)) => ("paused", theme::MUTED),
+                    None => ("ok", theme::GOOD),
+                }
             };
             ui.dev_label(
                 "output.status",
@@ -50,6 +60,9 @@ fn show_summary(ui: &mut Ui, state: &AppState, record: &RunRecord) {
                     .strong()
                     .color(color),
             );
+            if let Some((playing, out_of_gas, _)) = playback {
+                action = show_playback_controls(ui, state, playing, out_of_gas);
+            }
             if state.modified_since_run() {
                 ui.dev_label(
                     "output.stale",
@@ -62,26 +75,100 @@ fn show_summary(ui: &mut Ui, state: &AppState, record: &RunRecord) {
         if let Some(stats) = record.outcome.stats {
             ui.dev_label(
                 "output.stats",
-                RichText::new(stats_text(stats, record))
-                    .color(theme::MUTED)
-                    .small(),
+                RichText::new(stats_text(
+                    stats,
+                    record,
+                    playback.map(|(_, _, frames)| frames),
+                ))
+                .color(theme::MUTED)
+                .small(),
             )
             .on_hover_text(
                 "Gas is the work that the VM metered. The host sets the gas and the \
-                 memory budget of each run.",
+                 memory budget of each run. Each frame of an animation spends gas from \
+                 the same budget.",
             );
+            if playback.is_some() {
+                let fraction = stats.gas_spent as f32 / stats.limits.gas.max(1) as f32;
+                widgets::meter(ui, "output.gas_meter", fraction, theme::heat(fraction));
+            }
         }
     });
+    match action {
+        Some(PlaybackAction::Toggle) => state.toggle_playing(),
+        Some(PlaybackAction::Step) => state.step_frame(STEP_SECONDS),
+        Some(PlaybackAction::AddGas) => state.add_gas(),
+        None => {}
+    }
 }
 
-/// The gas, the memory, and the time of a run.
-fn stats_text(stats: RunStats, record: &RunRecord) -> String {
+/// Seconds of animation that the step button advances.
+const STEP_SECONDS: f64 = 1.0 / 60.0;
+
+/// What a control of an animation asks for.
+#[derive(Debug, Clone, Copy)]
+enum PlaybackAction {
+    /// Play or pause.
+    Toggle,
+    /// Run one frame.
+    Step,
+    /// Give the run more gas.
+    AddGas,
+}
+
+/// Shows the controls of an animation: play or pause and step, or the
+/// button that adds gas when the run spent its budget.
+fn show_playback_controls(
+    ui: &mut Ui,
+    state: &AppState,
+    playing: bool,
+    out_of_gas: bool,
+) -> Option<PlaybackAction> {
+    let mut action = None;
+    if out_of_gas {
+        let label = format!("Add {} gas", widgets::grouped(state.limits.gas));
+        if ui
+            .dev_button("animation.add_gas", label)
+            .on_hover_text("The run spent its gas budget. Give it more, and the animation goes on.")
+            .clicked()
+        {
+            action = Some(PlaybackAction::AddGas);
+        }
+        return action;
+    }
+    let label = if playing { "Pause" } else { "Resume" };
+    if ui
+        .dev_button("animation.toggle", label)
+        .on_hover_text(
+            "The host calls the script once for each frame. A paused animation spends no gas.",
+        )
+        .clicked()
+    {
+        action = Some(PlaybackAction::Toggle);
+    }
+    if !playing
+        && ui
+            .dev_button("animation.step", "Step")
+            .on_hover_text("Run one frame")
+            .clicked()
+    {
+        action = Some(PlaybackAction::Step);
+    }
+    action
+}
+
+/// The gas, the memory, and the time of a run, or the count of its frames
+/// when it animates.
+fn stats_text(stats: RunStats, record: &RunRecord, frames: Option<u64>) -> String {
+    let last = frames.map_or_else(
+        || widgets::duration(record.elapsed),
+        |frames| format!("frame {}", widgets::grouped(frames)),
+    );
     format!(
-        "{} of {} gas · peak {} · {}",
+        "{} of {} gas · peak {} · {last}",
         widgets::grouped(stats.gas_spent),
         widgets::grouped(stats.limits.gas),
         widgets::bytes(stats.peak_memory_bytes),
-        widgets::duration(record.elapsed),
     )
 }
 

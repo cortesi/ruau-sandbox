@@ -25,7 +25,7 @@ editor:hover({
     duration_ms = 300,
 })
 local gas_hover = eguidev.widget("editor.gas_hover"):expect({
-    value_text_contains = "gas on this line in the last run",
+    value_text_contains = " gas · ",
 })
 assert(gas_hover ~= nil)
 

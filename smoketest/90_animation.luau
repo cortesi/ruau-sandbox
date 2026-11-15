@@ -1,0 +1,85 @@
+-- A script that calls `canvas.animate` is called once for each frame, from
+-- the gas of its run. Under automation an animation starts paused.
+eguidev.fixture("sandbox.default")
+local viewport = eguidev.root
+
+local source = table.concat({
+    "--!strict",
+    "local frames = 0",
+    "canvas.animate(function(time: number, delta: number)",
+    "    frames += 1",
+    "    canvas.clear()",
+    "    for i = 1, 200 do",
+    "        canvas.circle(i * 2, 100 + 50 * math.sin(time + i / 20), 2)",
+    "    end",
+    "    print(`frame {frames}`)",
+    "end)",
+    "print(\"started\")",
+}, "\n")
+eguidev.widget("editor.source"):set_value(source)
+
+-- Lower the budget, so that the animation spends it within the test.
+eguidev.widget("tab.gas"):click()
+eguidev.widget("gas.limit"):set_value(0)
+eguidev.widget("tab.output"):click()
+
+local status = eguidev.widget("output.status")
+local paused = status:expect({ value_text_contains = "paused" })
+assert(paused ~= nil, "an animation should start paused under automation")
+local output = eguidev.widget("output.text"):expect({ value_text = "started" })
+assert(output ~= nil)
+
+-- Each step runs one frame: the script state and the canvas move on.
+eguidev.widget("animation.step"):click()
+eguidev.widget("animation.step"):click()
+local stepped = eguidev.widget("output.text"):expect({ value_text_contains = "frame 2" })
+assert(stepped ~= nil)
+local canvas = eguidev.widget("output.canvas"):expect({ value = 201 })
+assert(canvas ~= nil, "a frame clears the canvas and draws 200 circles")
+local stats = eguidev.widget("output.stats"):expect({ value_text_contains = "frame 2" })
+assert(stats ~= nil)
+
+-- Playing spends the budget, and the animation then waits for more gas.
+eguidev.widget("animation.toggle"):click()
+local spent = status:wait({ value_text_contains = "out of gas" }, { timeout_ms = 30000 })
+assert(spent ~= nil, "the animation should stop when its budget is spent")
+local at_limit = eguidev.widget("output.stats"):expect({
+    value_text_contains = "100,000 of 100,000 gas",
+})
+assert(at_limit ~= nil)
+eguidev.widget("animation.toggle"):wait({ present = false })
+
+-- More gas plays it on. Under automation it waits for a step.
+eguidev.widget("animation.add_gas"):click()
+local topped_up = eguidev.widget("output.stats"):expect({
+    value_text_contains = "of 200,000 gas",
+})
+assert(topped_up ~= nil)
+eguidev.widget("animation.step"):click()
+local resumed = status:expect({ value_text_contains = "paused" })
+assert(resumed ~= nil)
+
+-- A failing frame ends the animation.
+eguidev.widget("editor.source"):set_value(table.concat({
+    "--!strict",
+    "canvas.animate(function(time: number, delta: number)",
+    "    error(\"boom\")",
+    "end)",
+}, "\n"))
+eguidev.widget("action.run"):click()
+eguidev.widget("animation.step"):click()
+local failed = status:expect({ value_text_contains = "failed" })
+assert(failed ~= nil)
+local message = eguidev.widget("output.text"):expect({ value_text_contains = "main.luau:3: boom" })
+assert(message ~= nil)
+eguidev.widget("animation.step"):wait({ present = false })
+
+-- Restore the budget for the scripts that follow.
+eguidev.widget("tab.gas"):click()
+eguidev.widget("gas.limit"):set_value(3)
+
+return {
+    stepped = stats.value_text,
+    spent = at_limit.value_text,
+    topped_up = topped_up.value_text,
+}

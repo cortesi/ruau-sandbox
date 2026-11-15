@@ -16,7 +16,7 @@ assert(
     string.match(output.value_text, "\nerror: main%.luau:%d+: instruction budget exhausted$") ~= nil,
     "the error should name main.luau and the gas budget, got " .. output.value_text
 )
-local stats = eguidev.widget("output.stats"):expect({ value_text_contains = "20,000,000 of 20,000,000 gas" })
+local stats = eguidev.widget("output.stats"):expect({ value_text_contains = "50,000,000 of 50,000,000 gas" })
 assert(stats ~= nil)
 
 local frame = eguidev.widget("output.frame.0"):expect({ role = "link", visible = true, covered = false })

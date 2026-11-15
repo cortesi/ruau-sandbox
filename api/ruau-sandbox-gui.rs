@@ -6,7 +6,7 @@
 // Binaries: ruau-sandbox-gui, ruau-sandbox-web
 // Workspace dependencies: ruau-sandbox
 // Workspace dependents: none
-// Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::RunRecord, crate::state::Tab
+// Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::Playback, crate::state::RunRecord, crate::state::Tab
 
 //! egui frontend for the Ruau sandbox.
 
@@ -57,6 +57,10 @@ pub struct AppState {
     pub split_ratio: f32,
     /// What the last use of the share button did, and when.
     pub share_notice: Option<(Instant, &'static str)>,
+    /// The animation of the last run, when its script started one.
+    pub playback: Option<crate::state::Playback>,
+    /// Whether an animation plays from its start.
+    pub autoplay: bool,
     /// Scroll position of the editor.
     pub editor_scroll: ScrollAreaState,
     /// Scroll position of the console.
@@ -74,6 +78,10 @@ impl AppState {
     /// Adds an empty module with a name that the project does not hold, and
     /// shows it.
     pub fn add_file(&mut self);
+
+    /// Adds the gas budget of a run to the gas of this run, and plays its
+    /// animation on.
+    pub fn add_gas(&mut self);
 
     /// A state that holds `example`, after its first run.
     #[must_use]
@@ -119,13 +127,32 @@ impl AppState {
     /// Shows the module at `index` in the editor.
     pub fn set_active(&mut self, index: usize);
 
+    /// Sets whether an animation plays from its start. Automation sets it
+    /// off, and steps each frame, so that a test sees the same frames each
+    /// time.
+    pub fn set_autoplay(&mut self, autoplay: bool);
+
     /// Records a change of a source, and checks the project again.
     pub fn source_changed(&mut self);
+
+    /// Runs one frame of the animation from the gas that the run has left.
+    /// A frame that spends the last of the gas stops the animation until the
+    /// user adds gas, and a frame that fails ends it.
+    pub fn step_frame(&mut self, delta: f64);
+
+    /// Advances a playing animation by one frame, `delta` seconds after the
+    /// frame before. Returns whether the animation plays on.
+    pub fn tick(&mut self, delta: f64) -> bool;
+
+    /// Plays or pauses the animation.
+    pub fn toggle_playing(&mut self);
 
     /// A state that holds one module with `source`.
     #[must_use]
     pub fn with_source(source: String) -> Self;
 }
+
+impl !Sync for AppState {}
 
 /// Root eframe application.
 pub struct SandboxApp {/* private fields */}

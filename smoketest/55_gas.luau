@@ -42,10 +42,10 @@ eguidev.widget("tab.gas"):expect({ selected = true })
 -- The budget selectors. The app keeps the budget when it loads an example, so
 -- this script restores it.
 local limit = eguidev.widget("gas.limit")
-local limit_state = limit:expect({ role = "combo_box", value = 2 })
+local limit_state = limit:expect({ role = "combo_box", value = 3 })
 assert(limit_state ~= nil)
 local options = limit_state.options or {}
-assert(options[1] == "100,000 gas" and options[3] == "20,000,000 gas", "the gas budgets should be listed")
+assert(options[1] == "100,000 gas" and options[4] == "50,000,000 gas", "the gas budgets should be listed")
 eguidev.widget("gas.memory"):expect({ role = "combo_box", value = 2 })
 
 -- A lower budget runs the program again, which fails, and stays on this tab.
@@ -60,7 +60,7 @@ assert(failure ~= nil)
 
 -- Restoring the budget gives an ok run.
 eguidev.widget("tab.gas"):click()
-limit:set_value(2)
+limit:set_value(3)
 eguidev.widget("gas.total"):expect({ value = spent })
 eguidev.widget("tab.gas"):expect({ selected = true })
 eguidev.widget("tab.output"):click()

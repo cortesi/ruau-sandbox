@@ -35,6 +35,9 @@ pub use state::AppState;
 /// Native window title.
 pub const APP_TITLE: &str = "Ruau Sandbox";
 
+/// Longest time that one frame of an animation covers, in seconds.
+const MAX_FRAME_SECONDS: f64 = 0.1;
+
 /// Identifier of the example with deliberate type errors.
 const ERROR_EXAMPLE: &str = "type-errors";
 
@@ -96,6 +99,10 @@ impl SandboxApp {
     /// `enable_mcp` is set.
     fn with_state(cc: &eframe::CreationContext<'_>, enable_mcp: bool, state: AppState) -> Self {
         theme::install_fonts(&cc.egui_ctx);
+        // Under automation an animation waits for its step button, so that a
+        // script sees the same frames each time.
+        let mut state = state;
+        state.set_autoplay(!enable_mcp);
         let state = Arc::new(Mutex::new(state));
         Self {
             devmcp: build_devmcp(enable_mcp, &state),
@@ -210,6 +217,13 @@ impl eframe::App for SandboxApp {
                 if ctx.input_mut(|input| input.consume_shortcut(&topbar::RUN_SHORTCUT)) {
                     state.run();
                 }
+                // A playing animation runs one frame for each repaint. A
+                // long gap between repaints, such as a hidden window, counts
+                // as a short one.
+                let delta = f64::from(ctx.input(|input| input.stable_dt)).min(MAX_FRAME_SECONDS);
+                if state.tick(delta) {
+                    ctx.request_repaint();
+                }
                 topbar::show(ui, &mut state);
                 ui.add_space(4.0);
 
@@ -303,7 +317,9 @@ fn build_devmcp(enable_mcp: bool, state: &Arc<Mutex<AppState>>) -> DevMcp {
             })?;
             // A fixture is a baseline: it also resets what an example load
             // keeps.
+            let autoplay = state.autoplay;
             *state = AppState::from_example(example);
+            state.set_autoplay(autoplay);
             Ok(FixtureResponse::new())
         })
         .expect("hard-coded sandbox fixture handler is unique")

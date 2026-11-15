@@ -9,7 +9,7 @@ use ruau::{
 };
 
 use crate::{
-    canvas::{self, CanvasLog},
+    canvas::{self, CanvasLog, FrameSlot},
     project::Project,
 };
 
@@ -22,6 +22,8 @@ pub struct Host {
     pub modules: Arc<InMemorySource>,
     /// The drawing commands of the `canvas` host module.
     pub canvas: CanvasLog,
+    /// The function that the script gave to `canvas.animate`.
+    pub frame: FrameSlot,
 }
 
 impl Host {
@@ -38,9 +40,10 @@ impl Host {
         }
         let modules = Arc::new(modules);
         let canvas = CanvasLog::default();
+        let frame = FrameSlot::default();
         let surface = Surface::builder()
             .module(json::native_module())
-            .module(canvas::native_module(&canvas))
+            .module(canvas::native_module(&canvas, &frame))
             .module_source(modules.clone())
             .build()
             .map_err(|error| format!("failed to build the Ruau surface: {error}"))?;
@@ -48,6 +51,7 @@ impl Host {
             surface,
             modules,
             canvas,
+            frame,
         })
     }
 }

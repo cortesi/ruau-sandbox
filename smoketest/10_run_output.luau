@@ -12,7 +12,7 @@ assert(type(commands) == "number" and commands > 0, "the canvas should hold draw
 local stats = eguidev.widget("output.stats"):expect({ visible = true })
 assert(stats ~= nil)
 assert(
-    string.match(stats.value_text, "^[%d,]+ of 20,000,000 gas · peak [%d.]+ [KM]iB · [%d.]+ [mµ]s$") ~= nil,
+    string.match(stats.value_text, "^[%d,]+ of 50,000,000 gas · peak [%d.]+ [KM]iB · [%d.]+ [mµ]s$") ~= nil,
     "the stats should give gas, memory, and time, got " .. stats.value_text
 )
 

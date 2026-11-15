@@ -1,15 +1,15 @@
 //! The `canvas` host module: a typed drawing API that scripts call, and the
 //! commands that it records for the UI to paint.
 
-use std::{
-    mem,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 use ruau::{
     declaration::DeclarationSource,
     module::{Binding, Builder},
-    vm::{HostArgCursor, MultiValue, NativeModule, RuntimeError, module::ModuleValue},
+    vm::{
+        HostArgCursor, MultiValue, NativeModule, RuntimeError, ScopedValue, StashedClosure,
+        module::ModuleValue,
+    },
 };
 
 /// Name of the host module, and of its global table.
@@ -60,6 +60,12 @@ pub const CANVAS_DECLARATION: &str = r#"declare canvas: {
     --- lightness from 0 to 1. A color is `#rrggbb`, `#rrggbbaa`, or a
     --- name such as `red`.
     hsl: (hue: number, saturation: number, lightness: number) -> string,
+
+    --- Animates the canvas: the host calls `frame` before each repaint,
+    --- with the seconds since the animation began and since the frame
+    --- before. Each call spends gas from the budget of the run, and the
+    --- animation stops when the budget is spent.
+    animate: (frame: (time: number, delta: number) -> ()) -> (),
 }
 "#;
 
@@ -256,17 +262,40 @@ impl CanvasLog {
         Ok(())
     }
 
-    /// Takes the recorded commands, and leaves the log empty.
-    pub fn take(&self) -> Vec<DrawCommand> {
+    /// The recorded commands. The log keeps them: a frame of an animation
+    /// draws over the frames before it, until it clears the canvas.
+    pub fn snapshot(&self) -> Vec<DrawCommand> {
         self.0
             .lock()
-            .map(|mut commands| mem::take(&mut *commands))
+            .map(|commands| commands.clone())
             .unwrap_or_default()
     }
 }
 
-/// Builds the `canvas` host module, which records its commands in `log`.
-pub fn native_module(log: &CanvasLog) -> Arc<dyn NativeModule> {
+/// The function that a script gave to `canvas.animate`, shared between the
+/// host module and its caller.
+#[derive(Debug, Clone, Default)]
+pub struct FrameSlot(Arc<Mutex<Option<StashedClosure>>>);
+
+impl FrameSlot {
+    /// Sets the function that the host calls for each frame.
+    fn set(&self, frame: StashedClosure) -> Result<(), RuntimeError> {
+        *self
+            .0
+            .lock()
+            .map_err(|_| RuntimeError::runtime("canvas is not available"))? = Some(frame);
+        Ok(())
+    }
+
+    /// Takes the function that the script set, if it set one.
+    pub fn take(&self) -> Option<StashedClosure> {
+        self.0.lock().ok().and_then(|mut frame| frame.take())
+    }
+}
+
+/// Builds the `canvas` host module, which records its commands in `log` and
+/// the function of an animation in `frame`.
+pub fn native_module(log: &CanvasLog, frame: &FrameSlot) -> Arc<dyn NativeModule> {
     let mut builder =
         Builder::from_declaration(CANVAS_MODULE, DeclarationSource::Text(CANVAS_DECLARATION));
     let binding = || Binding::declared_library(CANVAS_MODULE);
@@ -352,6 +381,20 @@ pub fn native_module(log: &CanvasLog) -> Arc<dyn NativeModule> {
             Color::from_hsl(hue, saturation, lightness).hex()
         },
     );
+
+    // The function outlives this call: the host keeps it, and calls it for
+    // each frame after the script returns.
+    let frame = frame.clone();
+    builder.borrowed_function("animate", binding(), move |scope, args| {
+        let mut args = args.iter();
+        let (Some(ScopedValue::Function(function)), None) = (args.next(), args.next()) else {
+            return Err(RuntimeError::runtime(
+                "canvas.animate takes one argument, a function",
+            ));
+        };
+        frame.set(scope.stash_function(function)?)?;
+        Ok(MultiValue::new())
+    });
 
     builder
         .build()

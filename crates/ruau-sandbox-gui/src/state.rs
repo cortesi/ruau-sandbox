@@ -1,11 +1,11 @@
 //! The state of the sandbox: the project, its analysis, and the last run.
 
-use std::{collections::HashMap, time::Duration};
+use std::{cmp::Reverse, collections::HashMap, time::Duration};
 
 use eguidev::ScrollAreaState;
 use ruau_sandbox::{
-    Analysis, Diagnostic, EXAMPLES, Example, Project, RunLimits, RunOutcome, SourceFile, analyze,
-    disassemble, run,
+    Analysis, Animation, Diagnostic, EXAMPLES, Example, GasLine, Project, RunLimits, RunOutcome,
+    SourceFile, analyze, disassemble,
 };
 use web_time::Instant;
 
@@ -105,6 +105,39 @@ pub struct GasMarks {
     pub total: u64,
 }
 
+/// Lines of output that a run keeps. An animation prints without an end.
+const MAX_OUTPUT_LINES: usize = 1000;
+
+/// The animation that the script of the last run started.
+#[derive(Debug)]
+pub struct Playback {
+    /// The program, with the VM of the run.
+    animation: Animation,
+    /// Seconds of animation that the frames so far cover.
+    pub time: f64,
+    /// Number of frames so far.
+    pub frames: u64,
+    /// Whether the animation advances on each repaint.
+    pub playing: bool,
+    /// Whether the run spent its gas. The animation waits for more.
+    pub out_of_gas: bool,
+}
+
+/// Adds the gas of `frame` to `profile`, and keeps `profile` sorted with the
+/// most expensive line first.
+fn merge_gas(profile: &mut Vec<GasLine>, frame: Vec<GasLine>) {
+    for line in frame {
+        let same = profile.iter_mut().find(|entry| {
+            entry.file == line.file && entry.line == line.line && entry.function == line.function
+        });
+        match same {
+            Some(entry) => entry.gas += line.gas,
+            None => profile.push(line),
+        }
+    }
+    profile.sort_by_key(|line| Reverse(line.gas));
+}
+
 /// A request to show a line of a module in the editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Jump {
@@ -162,6 +195,10 @@ pub struct AppState {
     pub split_ratio: f32,
     /// What the last use of the share button did, and when.
     pub share_notice: Option<(Instant, &'static str)>,
+    /// The animation of the last run, when its script started one.
+    pub playback: Option<Playback>,
+    /// Whether an animation plays from its start.
+    pub autoplay: bool,
     /// Scroll position of the editor.
     pub editor_scroll: ScrollAreaState,
     /// Scroll position of the console.
@@ -202,6 +239,8 @@ impl AppState {
             api_module: 0,
             split_ratio: DEFAULT_SPLIT_RATIO,
             share_notice: None,
+            playback: None,
+            autoplay: true,
             editor_scroll: ScrollAreaState::default(),
             output_scroll: ScrollAreaState::default(),
             examples_scroll: ScrollAreaState::default(),
@@ -247,6 +286,9 @@ impl AppState {
     #[must_use]
     pub fn from_example(example: &'static Example) -> Self {
         let mut state = Self::new(example.project(), Some(example));
+        if let Some(gas) = example.gas {
+            state.limits.gas = gas;
+        }
         state.run();
         state
     }
@@ -254,12 +296,16 @@ impl AppState {
     /// Replaces the project with `example`, and runs it. The split of the
     /// workspace and the budget of a run stay as the user set them.
     pub fn load_example(&mut self, example: &'static Example) {
-        let (limits, split_ratio) = (self.limits, self.split_ratio);
+        let (mut limits, split_ratio, autoplay) = (self.limits, self.split_ratio, self.autoplay);
         *self = Self::from_example(example);
         self.split_ratio = split_ratio;
+        self.set_autoplay(autoplay);
+        // An example that sets its own gas budget keeps it.
+        limits.gas = example.gas.unwrap_or(limits.gas);
         if limits != self.limits {
             self.limits = limits;
             self.run();
+            self.set_autoplay(autoplay);
         }
     }
 
@@ -273,7 +319,106 @@ impl AppState {
     pub fn source_changed(&mut self) {
         self.modified = true;
         self.revision += 1;
+        // The animation runs the sources of the last run, not the editor.
+        if let Some(playback) = &mut self.playback {
+            playback.playing = false;
+        }
         self.refresh_check();
+    }
+
+    /// Sets whether an animation plays from its start. Automation sets it
+    /// off, and steps each frame, so that a test sees the same frames each
+    /// time.
+    pub fn set_autoplay(&mut self, autoplay: bool) {
+        self.autoplay = autoplay;
+        if let Some(playback) = &mut self.playback
+            && playback.frames == 0
+        {
+            playback.playing = autoplay;
+        }
+    }
+
+    /// Advances a playing animation by one frame, `delta` seconds after the
+    /// frame before. Returns whether the animation plays on.
+    pub fn tick(&mut self, delta: f64) -> bool {
+        if !self
+            .playback
+            .as_ref()
+            .is_some_and(|playback| playback.playing)
+        {
+            return false;
+        }
+        self.step_frame(delta);
+        self.playback
+            .as_ref()
+            .is_some_and(|playback| playback.playing)
+    }
+
+    /// Runs one frame of the animation from the gas that the run has left.
+    /// A frame that spends the last of the gas stops the animation until the
+    /// user adds gas, and a frame that fails ends it.
+    pub fn step_frame(&mut self, delta: f64) {
+        let (Some(playback), Some(record)) = (&mut self.playback, &mut self.last_run) else {
+            return;
+        };
+        let Some(stats) = &mut record.outcome.stats else {
+            return;
+        };
+        let remaining = stats.limits.gas.saturating_sub(stats.gas_spent);
+        if remaining == 0 {
+            playback.out_of_gas = true;
+            playback.playing = false;
+            return;
+        }
+        let frame = playback.animation.frame(playback.time, delta, remaining);
+        playback.time += delta;
+        playback.frames += 1;
+        stats.gas_spent += frame.gas_spent;
+        stats.peak_memory_bytes = stats.peak_memory_bytes.max(frame.peak_memory_bytes);
+        if frame.out_of_gas {
+            playback.out_of_gas = true;
+            playback.playing = false;
+        }
+
+        let outcome = &mut record.outcome;
+        outcome.canvas = frame.canvas;
+        outcome.output.extend(frame.output);
+        if outcome.output.len() > MAX_OUTPUT_LINES {
+            let excess = outcome.output.len() - MAX_OUTPUT_LINES;
+            outcome.output.drain(..excess);
+        }
+        merge_gas(&mut outcome.gas_profile, frame.gas_profile);
+        if let Some(failure) = frame.failure {
+            outcome.failure = Some(failure);
+            outcome.diagnostics.extend(frame.diagnostic);
+            self.playback = None;
+        }
+    }
+
+    /// Plays or pauses the animation.
+    pub fn toggle_playing(&mut self) {
+        if let Some(playback) = &mut self.playback
+            && !playback.out_of_gas
+        {
+            playback.playing = !playback.playing;
+        }
+    }
+
+    /// Adds the gas budget of a run to the gas of this run, and plays its
+    /// animation on.
+    pub fn add_gas(&mut self) {
+        let Some(stats) = self
+            .last_run
+            .as_mut()
+            .and_then(|record| record.outcome.stats.as_mut())
+        else {
+            return;
+        };
+        stats.limits.gas = stats.limits.gas.saturating_add(self.limits.gas);
+        if let Some(playback) = &mut self.playback {
+            playback.out_of_gas = false;
+            playback.playing = self.autoplay;
+        }
     }
 
     /// Checks the project again.
@@ -286,8 +431,15 @@ impl AppState {
     /// Runs the project, and shows the tab that holds what the run gave.
     pub fn run(&mut self) {
         let start = Instant::now();
-        let outcome = run(&self.project, self.limits);
+        let (outcome, animation) = ruau_sandbox::start(&self.project, self.limits);
         let elapsed = start.elapsed();
+        self.playback = animation.map(|animation| Playback {
+            animation,
+            time: 0.0,
+            frames: 0,
+            playing: self.autoplay,
+            out_of_gas: false,
+        });
         self.run_count += 1;
         self.run_revision = Some(self.revision);
         self.tab = if outcome.stats.is_none() {

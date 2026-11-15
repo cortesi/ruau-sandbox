@@ -8,7 +8,7 @@ use ruau_sandbox::{GasLine, RunLimits, display_name};
 use crate::{state::AppState, theme, widgets};
 
 /// The gas budgets that the user can select.
-const GAS_BUDGETS: [u64; 4] = [100_000, 1_000_000, 20_000_000, 200_000_000];
+const GAS_BUDGETS: [u64; 5] = [100_000, 1_000_000, 10_000_000, 50_000_000, 500_000_000];
 
 /// The memory budgets that the user can select, in bytes.
 const MEMORY_BUDGETS: [usize; 3] = [1 << 20, 8 << 20, 32 << 20];

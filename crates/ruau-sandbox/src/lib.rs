@@ -21,4 +21,7 @@ pub use diagnostic::{Diagnostic, Severity, SourceSpan};
 pub use examples::{EXAMPLES, Example, Expectation, example};
 pub use host::host_declarations;
 pub use project::{Project, SourceFile, display_name};
-pub use run::{Frame, GasLine, RunLimits, RunOutcome, RunStats, RuntimeFailure, disassemble, run};
+pub use run::{
+    Animation, Frame, FrameOutcome, GasLine, RunLimits, RunOutcome, RunStats, RuntimeFailure,
+    disassemble, run, start,
+};

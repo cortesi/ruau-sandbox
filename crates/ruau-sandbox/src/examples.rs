@@ -29,6 +29,10 @@ pub struct Example {
     pub files: &'static [(&'static str, &'static str)],
     /// What the sandbox does with the example.
     pub expect: Expectation,
+    /// The gas budget that the example runs with, when it is not the budget
+    /// that the user selected. An example sets it to show a run that spends
+    /// its budget.
+    pub gas: Option<u64>,
 }
 
 impl Example {
@@ -49,6 +53,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "A typed function, a host module that draws, and a returned value.",
         files: &[("main", include_str!("../programs/welcome/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "inference",
@@ -57,6 +62,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "Types that the checker infers for functions, tables, and closures.",
         files: &[("main", include_str!("../programs/inference/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "tagged-unions",
@@ -65,6 +71,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "A union of records that a test of its `kind` field narrows.",
         files: &[("main", include_str!("../programs/tagged-unions/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "generics",
@@ -73,6 +80,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "Generic functions and a generic type alias that keep precise types.",
         files: &[("main", include_str!("../programs/generics/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "type-errors",
@@ -81,6 +89,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "Six common mistakes that the checker reports before a run.",
         files: &[("main", include_str!("../programs/type-errors/main.luau"))],
         expect: Expectation::CheckErrors,
+        gas: None,
     },
     Example {
         slug: "table-iteration",
@@ -92,6 +101,7 @@ pub const EXAMPLES: &[Example] = &[
             include_str!("../programs/table-iteration/main.luau"),
         )],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "objects",
@@ -100,6 +110,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "A class built from a metatable, with methods that type `self`.",
         files: &[("main", include_str!("../programs/objects/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "coroutines",
@@ -108,6 +119,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "A lazy generator that walks a tree with coroutines.",
         files: &[("main", include_str!("../programs/coroutines/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "strings",
@@ -116,6 +128,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "String formatting, patterns, and interpolation.",
         files: &[("main", include_str!("../programs/strings/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "fractal-tree",
@@ -124,6 +137,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "A recursive tree drawn on the canvas, colored by depth.",
         files: &[("main", include_str!("../programs/fractal-tree/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "plot",
@@ -132,6 +146,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "Three functions plotted with a grid, axes, and a legend.",
         files: &[("main", include_str!("../programs/plot/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "modules",
@@ -147,6 +162,7 @@ pub const EXAMPLES: &[Example] = &[
             ("palette", include_str!("../programs/modules/palette.luau")),
         ],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "json",
@@ -155,6 +171,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "The `json` host module: serialize, deserialize, and typed getters.",
         files: &[("main", include_str!("../programs/json/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "runaway-loop",
@@ -163,6 +180,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "An endless loop that the gas budget stops.",
         files: &[("main", include_str!("../programs/runaway-loop/main.luau"))],
         expect: Expectation::RuntimeError,
+        gas: None,
     },
     Example {
         slug: "memory-limit",
@@ -171,6 +189,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "A cache that grows until the memory budget stops it.",
         files: &[("main", include_str!("../programs/memory-limit/main.luau"))],
         expect: Expectation::RuntimeError,
+        gas: None,
     },
     Example {
         slug: "gas-profile",
@@ -179,6 +198,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "Naive and memoized Fibonacci, and the gas that each line spends.",
         files: &[("main", include_str!("../programs/gas-profile/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
     Example {
         slug: "determinism",
@@ -187,6 +207,7 @@ pub const EXAMPLES: &[Example] = &[
         summary: "A fixed clock and random seed, so each run prints the same output.",
         files: &[("main", include_str!("../programs/determinism/main.luau"))],
         expect: Expectation::Runs,
+        gas: None,
     },
 ];
 
