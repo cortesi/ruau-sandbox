@@ -4,14 +4,14 @@
 
 ```sh
 cargo run
-cargo run -- path/to/script.rs
+cargo run -- path/to/script.luau
 ```
 
 To expose the eguidev runtime:
 
 ```sh
 cargo run -p ruau-sandbox-gui --features devtools -- --dev-mcp
-cargo run -p ruau-sandbox-gui --features devtools -- --dev-mcp path/to/script.rs
+cargo run -p ruau-sandbox-gui --features devtools -- --dev-mcp path/to/script.luau
 ```
 
 ## Web

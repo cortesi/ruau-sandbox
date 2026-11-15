@@ -330,7 +330,7 @@ impl SandboxApp {
         let response = ui
             .interact(
                 layout.divider_rect,
-                ui.id().with("layout.divider"),
+                ui.scope_id().with("layout.divider"),
                 Sense::drag(),
             )
             .on_hover_and_drag_cursor(CursorIcon::ResizeHorizontal);
@@ -606,6 +606,7 @@ fn build_devmcp(enable_mcp: bool, state: &Arc<Mutex<AppState>>) -> DevMcp {
             FixtureSpec::new("sandbox.error", "Broken sample with undefined values.")
                 .ready("diagnostics.0"),
         ])
+        .expect("hard-coded sandbox fixture specs are valid")
         .on_fixture_runtime(move |call| {
             let mut state = state_for_handler
                 .lock()

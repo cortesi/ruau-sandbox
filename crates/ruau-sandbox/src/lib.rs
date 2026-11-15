@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use ruau::{
     bytecode::CompileError,
     source::{ModuleId, Source},
-    surface::{PrepareGraphError, PreparedGraph, PreparedGraphRunError, Surface, VmConfig},
+    surface::{PrepareGraphError, PreparedGraph, PreparedRunError, Surface, VmConfig},
     typecheck::{
         DiagnosticRecord, GraphDiagnostics, OneBasedDiagnosticLocation, Severity as RuauSeverity,
     },
@@ -365,12 +365,12 @@ fn diagnostic_from_compile_error(error: &CompileError) -> Diagnostic {
     Diagnostic::error(span, error.message().to_owned()).with_help(format!("{:?}", error.kind()))
 }
 
-fn diagnostic_from_run_error(error: &PreparedGraphRunError) -> Diagnostic {
+fn diagnostic_from_run_error(error: &PreparedRunError) -> Diagnostic {
     match error {
-        PreparedGraphRunError::Load(error) => {
+        PreparedRunError::Load(error) => {
             Diagnostic::error(SourceSpan::new(1, 1, 1), format!("load failed: {error}"))
         }
-        PreparedGraphRunError::Exec(error) => diagnostic_from_exec_error(error),
+        PreparedRunError::Exec(error) => diagnostic_from_exec_error(error),
     }
 }
 
