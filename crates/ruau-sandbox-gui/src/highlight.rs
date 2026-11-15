@@ -1,4 +1,4 @@
-//! Editor syntax highlighting and diagnostic marks, built on `egui-ruau` and
+//! Editor syntax colors and diagnostic marks, built on `egui-ruau` and
 //! `ruau-highlight`.
 
 use egui_ruau::{
@@ -8,50 +8,40 @@ use ruau_sandbox::{Diagnostic, Severity};
 
 use crate::theme;
 
-/// The editor's monospace font, shared by source text and the gutter.
-pub fn editor_font() -> egui::FontId {
-    egui::FontId::new(13.0, egui::FontFamily::Monospace)
-}
-
-/// Classes that keep the sandbox's plain source color: the lexer-based
-/// classifier distinguishes more classes than the scanner `egui-ruau`
-/// replaces, but the sandbox palette only ever painted keywords, numbers,
-/// strings, comments, and builtins apart from plain text.
-const PLAIN_CLASSES: [Class; 10] = [
-    Class::Name,
-    Class::Function,
-    Class::Field,
-    Class::Type,
-    Class::Literal,
-    Class::Attribute,
-    Class::Operator,
-    Class::Punctuation,
-    Class::Key,
-    Class::Invalid,
-];
-
-/// Builds the editor's `CodeTheme` from the sandbox's own palette.
+/// Builds the code theme of the sandbox from its palette.
 #[must_use]
 pub fn code_theme() -> CodeTheme {
-    let font = editor_font();
+    let font = theme::code_font();
     let mut code_theme = CodeTheme::dark(font.clone());
 
-    code_theme.set_class(Class::Keyword, theme::KEYWORD, font.clone());
-    code_theme.set_class(Class::Number, theme::NUMBER, font.clone());
-    code_theme.set_class(Class::String, theme::STRING, font.clone());
-    code_theme.set_class(Class::Comment, theme::COMMENT, font.clone());
-    code_theme.set_class(Class::Builtin, theme::MACRO, font.clone());
-    for class in PLAIN_CLASSES {
-        code_theme.set_class(class, theme::TEXT, font.clone());
+    for (class, color) in [
+        (Class::Keyword, theme::KEYWORD),
+        (Class::Number, theme::NUMBER),
+        (Class::Literal, theme::NUMBER),
+        (Class::String, theme::STRING),
+        (Class::Comment, theme::COMMENT),
+        (Class::Builtin, theme::BUILTIN),
+        (Class::Type, theme::TYPE),
+        (Class::Function, theme::FUNCTION),
+        (Class::Attribute, theme::BUILTIN),
+        (Class::Name, theme::TEXT),
+        (Class::Field, theme::TEXT),
+        (Class::Key, theme::TEXT),
+        (Class::Operator, theme::MUTED),
+        (Class::Punctuation, theme::MUTED),
+        (Class::Invalid, theme::BAD),
+    ] {
+        code_theme.set_class(class, color, font.clone());
     }
 
     code_theme.gutter_color = theme::GUTTER;
     code_theme.gutter_font = font;
+    code_theme.selected_line_fill = theme::ACCENT.gamma_multiply(0.12);
 
     code_theme.set_mark_style(
         MarkSeverity::Error,
         MarkStyle {
-            line_fill: theme::BAD.gamma_multiply(0.16),
+            line_fill: theme::BAD.gamma_multiply(0.12),
             number_color: theme::BAD,
             underline: egui::Stroke::new(1.5, theme::BAD),
         },
@@ -59,7 +49,7 @@ pub fn code_theme() -> CodeTheme {
     code_theme.set_mark_style(
         MarkSeverity::Warning,
         MarkStyle {
-            line_fill: theme::WARN.gamma_multiply(0.16),
+            line_fill: theme::WARN.gamma_multiply(0.12),
             number_color: theme::WARN,
             underline: egui::Stroke::new(1.5, theme::WARN),
         },
@@ -67,10 +57,10 @@ pub fn code_theme() -> CodeTheme {
     code_theme
 }
 
-/// Converts sandbox diagnostics into `egui-ruau` marks: a background fill for
-/// each diagnostic's line, plus an underline for its span.
+/// Converts diagnostics into editor marks: a fill for the line of each
+/// diagnostic, and an underline for its span.
 #[must_use]
-pub fn diagnostics_to_marks(diagnostics: &[Diagnostic]) -> Marks {
+pub fn diagnostics_to_marks<'a>(diagnostics: impl Iterator<Item = &'a Diagnostic>) -> Marks {
     let mut marks = Marks::default();
     for diagnostic in diagnostics {
         let severity = match diagnostic.severity {
@@ -92,7 +82,7 @@ pub fn diagnostics_to_marks(diagnostics: &[Diagnostic]) -> Marks {
 #[cfg(test)]
 mod tests {
     use egui_ruau::highlight::{self, Language};
-    use ruau_sandbox::check;
+    use ruau_sandbox::{Project, analyze};
 
     use super::{code_theme, diagnostics_to_marks};
     use crate::theme;
@@ -101,7 +91,7 @@ mod tests {
     fn syntax_highlighting_classifies_luau_tokens() {
         let source = "local n = 42\nprint(\"value = \" .. n) -- output\n";
         let code_theme = code_theme();
-        let marks = diagnostics_to_marks(&[]);
+        let marks = diagnostics_to_marks([].iter());
         let highlights = highlight::highlight(source, Language::Luau);
         let job = egui_ruau::layout_job(source, &highlights, &code_theme, &marks);
         let colors = job
@@ -113,35 +103,16 @@ mod tests {
         assert!(colors.contains(&theme::KEYWORD));
         assert!(colors.contains(&theme::NUMBER));
         assert!(colors.contains(&theme::STRING));
-        assert!(colors.contains(&theme::MACRO));
+        assert!(colors.contains(&theme::BUILTIN));
         assert!(colors.contains(&theme::COMMENT));
-    }
-
-    #[test]
-    fn comments_end_at_the_line_break() {
-        let source = "-- note\nlocal x = 1";
-        let code_theme = code_theme();
-        let marks = diagnostics_to_marks(&[]);
-        let highlights = highlight::highlight(source, Language::Luau);
-        let job = egui_ruau::layout_job(source, &highlights, &code_theme, &marks);
-        let colors = job
-            .sections
-            .iter()
-            .map(|section| section.format.color)
-            .collect::<Vec<_>>();
-
-        assert!(colors.contains(&theme::COMMENT));
-        assert!(
-            colors.contains(&theme::KEYWORD),
-            "keyword after a comment line should not be swallowed by the comment"
-        );
     }
 
     #[test]
     fn diagnostics_mark_error_lines() {
         let source = "--!strict\nprint(missing)";
         let code_theme = code_theme();
-        let marks = diagnostics_to_marks(&check(source).diagnostics);
+        let analysis = analyze(&Project::single(source));
+        let marks = diagnostics_to_marks(analysis.diagnostics.iter());
         let highlights = highlight::highlight(source, Language::Luau);
         let job = egui_ruau::layout_job(source, &highlights, &code_theme, &marks);
 

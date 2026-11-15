@@ -1,29 +1,35 @@
+-- Keyboard input into the editor updates the source, the check, and the cursor.
 eguidev.fixture("sandbox.default")
-local vp = eguidev.root
 
-local typed_source = table.concat({
-    "function typed_value(): number",
-    "    return 9",
-    "end",
-    "",
-    "print(\"typed = \" .. typed_value())",
-}, "\n")
 local editor = eguidev.widget("editor.source")
-editor:type_text(typed_source, { clear = true })
-
-local edited = eguidev.widget("editor.source"):expect({ value = typed_source })
-assert(edited ~= nil)
-assert(edited.value_text == typed_source, "editor should accept typed replacement text")
-assert(
-    string.find(edited.value_text, "function typed_value", 1, true) ~= nil,
-    "typed editor content should preserve top-level Luau function declarations"
-)
+local typed = table.concat({
+    "--!strict",
+    "local function double(n: number): number",
+    "    return n * 2",
+    "end",
+    "print(`typed = {double(4)}`)",
+}, "\n")
+editor:type_text(typed, { clear = true })
+editor:expect({ value = typed, focused = true })
+eguidev.widget("status.check"):expect({ value = "No problems" })
+eguidev.widget("status.cursor"):expect({ value = "Ln 5, Col 29" })
+eguidev.widget("examples.current"):expect({ value = "Welcome (edited)" })
 
 eguidev.widget("action.run"):click()
-local output = eguidev.widget("output.text"):expect({ value_text_contains = "typed = 9" })
+local output = eguidev.widget("output.text"):expect({ value = "typed = 8" })
 assert(output ~= nil)
-assert(output ~= nil, "run should use the source entered through type_text")
+
+-- More typing at the cursor adds an error, and the check follows.
+editor:type_text("\nprint(missing)")
+editor:expect({ value = typed .. "\nprint(missing)" })
+local check = eguidev.widget("status.check"):expect({ value = "1 error" })
+assert(check ~= nil)
+local cursor = eguidev.widget("status.cursor"):expect({ value = "Ln 6, Col 15" })
+assert(cursor ~= nil)
+eguidev.widget("output.stale"):expect({ visible = true })
 
 return {
     output = output.value_text,
+    check = check.value_text,
+    cursor = cursor.value_text,
 }

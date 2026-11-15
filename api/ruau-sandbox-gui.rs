@@ -6,13 +6,15 @@
 // Binaries: ruau-sandbox-gui, ruau-sandbox-web
 // Workspace dependencies: ruau-sandbox
 // Workspace dependents: none
+// Unnameable: crate::state::Jump, crate::state::RunRecord, crate::state::Tab
 
 //! egui frontend for the Ruau sandbox.
 
-use std::fmt::Debug;
+use std::{collections::HashMap, fmt::Debug, time::Duration};
 
 use eframe::{CreationContext, epi::App};
-use ruau_sandbox::{CheckResult, RunResult};
+use eguidev::ScrollAreaState;
+use ruau_sandbox::{Analysis, Diagnostic, Example, Project, RunLimits, SourceFile};
 
 /// Native window title.
 pub const APP_TITLE: &str = "Ruau Sandbox";
@@ -20,30 +22,102 @@ pub const APP_TITLE: &str = "Ruau Sandbox";
 /// Mutable app state shared with eguidev fixtures.
 #[derive(Debug, Default)]
 pub struct AppState {
-    /// Current editor buffer.
-    pub source: String,
-    /// Current checker result.
-    pub check_result: CheckResult,
-    /// Last run result.
-    pub run_result: RunResult,
+    /// The modules in the editor.
+    pub project: Project,
+    /// Index of the module that the editor shows.
+    pub active: usize,
+    /// The analysis of the project as it is now.
+    pub analysis: Analysis,
+    /// Wall-clock time of the last analysis.
+    pub check_time: Duration,
+    /// The last run.
+    pub last_run: Option<crate::state::RunRecord>,
+    /// Number of runs since the project was loaded.
+    pub run_count: usize,
+    /// The tab that the results pane shows.
+    pub tab: crate::state::Tab,
+    /// Optimization level of the bytecode listing.
+    pub optimization_level: u8,
+    /// The budget of a run.
+    pub limits: RunLimits,
+    /// The example that the project came from.
+    pub example: Option<&'static Example>,
+    /// Whether the project differs from the example that it came from.
+    pub modified: bool,
+    /// A line that the editor must show in its next frame.
+    pub jump: Option<crate::state::Jump>,
+    /// One-based line and column of the text cursor in the active module.
+    pub cursor: Option<(usize, usize)>,
+    /// Index of the host module that the Host API tab shows.
+    pub api_module: usize,
+    /// The part of the width of the workspace that the editor pane takes.
+    pub split_ratio: f32,
+    /// Scroll position of the editor.
+    pub editor_scroll: ScrollAreaState,
+    /// Scroll position of the console.
+    pub output_scroll: ScrollAreaState,
+    /// Scroll position of the examples menu.
+    pub examples_scroll: ScrollAreaState,
     /* private fields */
+}
+
+impl AppState {
+    /// The module that the editor shows.
+    #[must_use]
+    pub fn active_file(&self) -> &SourceFile;
+
+    /// Adds an empty module with a name that the project does not hold, and
+    /// shows it.
+    pub fn add_file(&mut self);
+
+    /// A state that holds `example`, after its first run.
+    #[must_use]
+    pub fn from_example(example: &'static Example) -> Self;
+
+    /// The gas that the last run spent on each line of the module named
+    /// `file`, and the gas of the most expensive line of the run.
+    #[must_use]
+    pub fn gas_by_line(&self, file: &str) -> (HashMap<usize, u64>, u64);
+
+    /// Shows `line` of the module named `file` in the editor.
+    pub fn jump_to(&mut self, file: &str, line: usize);
+
+    /// The bytecode listing of the active module at the selected
+    /// optimization level, or the error of its compilation.
+    pub fn listing(&mut self) -> &Result<String, Diagnostic>;
+
+    /// Replaces the project with `example`, and runs it. The split of the
+    /// workspace and the budget of a run stay as the user set them.
+    pub fn load_example(&mut self, example: &'static Example);
+
+    /// Whether a source changed after the last run.
+    #[must_use]
+    pub fn modified_since_run(&self) -> bool;
+
+    /// Removes the module at `index`. The entry module stays.
+    pub fn remove_file(&mut self, index: usize);
+
+    /// Runs the project, and shows the tab that holds what the run gave.
+    pub fn run(&mut self);
+
+    /// Shows the module at `index` in the editor.
+    pub fn set_active(&mut self, index: usize);
+
+    /// Records a change of a source, and checks the project again.
+    pub fn source_changed(&mut self);
+
+    /// A state that holds one module with `source`.
+    #[must_use]
+    pub fn with_source(source: String) -> Self;
 }
 
 /// Root eframe application.
 pub struct SandboxApp {/* private fields */}
 
 impl SandboxApp {
-    /// Construct a new sandbox application.
+    /// Construct the sandbox with its first example.
     #[must_use]
     pub fn new(cc: &CreationContext<'_>) -> Self;
-
-    /// Construct a new sandbox application with native automation enabled.
-    #[must_use]
-    pub fn with_devtools(
-        cc: &CreationContext<'_>,
-        enable_mcp: bool,
-        initial_source: String,
-    ) -> Self;
 }
 
 impl App for SandboxApp {}

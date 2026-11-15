@@ -12,6 +12,9 @@ default-members = ["crates/ruau-sandbox-gui"]
 
 [workspace.dependencies]
 ruau-sandbox = { path = "crates/ruau-sandbox", version = "0.1.0" }
+# Ruau comes from the local checkout during development. For a release,
+# replace the path with the version on crates.io.
+ruau = { path = "../ruau/crates/ruau", default-features = false }
 
 [workspace.metadata.nanocode]
 schema-version = 1

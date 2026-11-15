@@ -13,4 +13,4 @@ doctest = false
 workspace = true
 
 [dependencies]
-ruau = { path = "../../../ruau/crates/ruau", default-features = false }
+ruau = { workspace = true, features = ["json-module"] }

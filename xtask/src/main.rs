@@ -307,25 +307,41 @@ fn write_dist_index(paths: &RepoPaths, html: &str) -> Result<()> {
 }
 
 fn production_index_html() -> &'static str {
-    r#"<!DOCTYPE html>
-<html>
+    r##"<!DOCTYPE html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101218">
+    <meta name="description" content="A playground for Ruau, a pure Rust implementation of Luau: a strict type checker, a bytecode compiler, and a metered VM, running in your browser.">
     <title>Ruau Sandbox</title>
     <style>
         html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #101218; }
-        canvas { display: block; width: 100vw; height: 100vh; }
+        canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+        #status {
+            position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+            color: #9aa4b6; font: 15px system-ui, sans-serif; pointer-events: none;
+        }
+        #status.error { color: #ff7a7a; }
     </style>
 </head>
 <body>
     <canvas id="ruau-sandbox"></canvas>
+    <div id="status">Loading Ruau Sandbox…</div>
+    <noscript>Ruau Sandbox needs JavaScript and WebAssembly.</noscript>
     <script type="module">
         import init from './ruau-sandbox-web.js';
-        init('./ruau-sandbox-web_bg.wasm');
+        const status = document.getElementById('status');
+        init('./ruau-sandbox-web_bg.wasm').then(() => {
+            status.remove();
+        }).catch((error) => {
+            status.className = 'error';
+            status.textContent = 'Ruau Sandbox did not start: ' + error;
+        });
     </script>
 </body>
 </html>
-"#
+"##
 }
 
 fn fallback_index_html() -> &'static str {

@@ -5,95 +5,301 @@
 // Workspace dependencies: none
 // Workspace dependents: ruau-sandbox-gui
 
-//! Shared checker and executor for the Ruau sandbox UI.
+//! Checker, compiler, and executor behind the Ruau sandbox UI.
 //!
-//! This crate is intentionally a thin adapter over the real Ruau parser,
-//! checker, compiler, and VM. The editor buffer is treated as one Luau chunk:
-//! declarations do not run unless called, top-level statements run in order,
-//! and typed Luau syntax is handled by Ruau rather than by a local parser.
+//! This crate is a thin adapter over Ruau. A [`Project`] is a set of Luau
+//! modules. [`analyze`] checks them and answers type queries, [`run`]
+//! executes the entry module on a metered VM, and [`disassemble`] lists the
+//! bytecode of one module. The `canvas` host module shows how a host gives a
+//! script a typed API.
 
 use std::fmt::Debug;
 
-/// A default program shown in the editor on first launch.
-pub const DEFAULT_SOURCE: &str = r#"--!strict
+/// Height of the canvas, in canvas units.
+pub const CANVAS_HEIGHT: f32 = 360.0;
 
-function area(width: number, height: number): number
-    return width * height
-end
+/// Width of the canvas, in canvas units.
+pub const CANVAS_WIDTH: f32 = 480.0;
 
-print("area = " .. area(6, 7))"#;
+/// The example programs, in menu order. The first example is the program
+/// that the sandbox opens with.
+pub const EXAMPLES: &[Example] = _;
 
-/// Example programs offered by the sandbox UI. The first entry is the default
-/// program.
-pub const SAMPLES: &[Sample] = _;
-
-/// Result of checking a source buffer.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct CheckResult {
-    /// Diagnostics found while checking.
+/// Result of the type analysis of a project.
+#[derive(Debug, Default)]
+pub struct Analysis {
+    /// Diagnostics of each module of the project.
     pub diagnostics: Vec<Diagnostic>,
+    /* private fields */
 }
 
-impl CheckResult {
-    /// Whether no errors were found.
+impl Analysis {
+    /// The diagnostics of the module named `file`.
+    pub fn file_diagnostics<'a>(&self, file: &'a str) -> impl Iterator<Item = &'a Diagnostic>;
+
+    /// Describes the binding or the expression at a one-based `line` and
+    /// byte `column` of the module named `file`: `name: type` for a binding,
+    /// and the type alone for another expression.
+    #[must_use]
+    pub fn hover(&self, file: &str, line: usize, column: usize) -> Option<String>;
+
+    /// Whether the analysis found no error.
     #[must_use]
     pub fn is_ok(&self) -> bool;
 }
 
-/// A user-facing diagnostic produced by checking or execution.
+/// Color of a drawing command.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Color {
+    /// Red channel.
+    pub r: u8,
+    /// Green channel.
+    pub g: u8,
+    /// Blue channel.
+    pub b: u8,
+    /// Opacity.
+    pub a: u8,
+}
+
+impl Color {
+    /// The color of a canvas that a script has not cleared.
+    pub const BACKGROUND: Self = _;
+    /// The color of a command that names none.
+    pub const DEFAULT: Self = _;
+    /// The color for a hue in degrees, and a saturation and a lightness from
+    /// 0 to 1. Values outside the range are wrapped or clamped.
+    #[must_use]
+    pub fn from_hsl(hue: f64, saturation: f64, lightness: f64) -> Self;
+
+    /// The `#rrggbb` or `#rrggbbaa` form of this color.
+    #[must_use]
+    pub fn hex(self) -> String;
+
+    /// Parses `#rgb`, `#rrggbb`, `#rrggbbaa`, or one of the named colors.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self>;
+
+    /// An opaque color.
+    #[must_use]
+    pub const fn rgb(r: u8, g: u8, b: u8) -> Self;
+}
+
+/// A diagnostic from the check, the compiler, or a run.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Diagnostic {
     /// Diagnostic severity.
     pub severity: Severity,
+    /// Name of the module that the diagnostic belongs to.
+    pub file: String,
     /// Primary message.
     pub message: String,
-    /// Source range to highlight.
+    /// Source range to mark.
     pub span: SourceSpan,
-    /// Optional follow-up detail or correction.
-    pub help: Option<String>,
+    /// Category of the diagnostic, such as `TypeMismatch`.
+    pub category: Option<String>,
 }
 
 impl Diagnostic {
     /// Construct an error diagnostic.
     #[must_use]
-    pub fn error(span: SourceSpan, message: impl Into<String>) -> Self;
+    pub fn error(file: impl Into<String>, span: SourceSpan, message: impl Into<String>) -> Self;
 
-    /// Construct a warning diagnostic.
+    /// Set the category of this diagnostic.
     #[must_use]
-    pub fn warning(span: SourceSpan, message: impl Into<String>) -> Self;
-
-    /// Add a help note to this diagnostic.
-    #[must_use]
-    pub fn with_help(self, help: impl Into<String>) -> Self;
+    pub fn with_category(self, category: impl Into<String>) -> Self;
 }
 
-/// Result of executing a source buffer.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct RunResult {
-    /// Diagnostics found before or during execution.
+/// One drawing command that a script issued, in canvas units.
+#[derive(Clone, Debug, PartialEq)]
+pub enum DrawCommand {
+    /// Fill the canvas.
+    Clear {
+        /// Fill color.
+        color: Color,
+    },
+    /// Draw a line.
+    Line {
+        /// Start point.
+        from: [f32; 2],
+        /// End point.
+        to: [f32; 2],
+        /// Stroke color.
+        color: Color,
+        /// Stroke width.
+        width: f32,
+    },
+    /// Fill a rectangle.
+    Rect {
+        /// Top left corner.
+        min: [f32; 2],
+        /// Width and height.
+        size: [f32; 2],
+        /// Fill color.
+        color: Color,
+    },
+    /// Fill a circle.
+    Circle {
+        /// Center point.
+        center: [f32; 2],
+        /// Radius.
+        radius: f32,
+        /// Fill color.
+        color: Color,
+    },
+    /// Draw text.
+    Text {
+        /// Top left corner.
+        position: [f32; 2],
+        /// Text to draw.
+        text: String,
+        /// Text color.
+        color: Color,
+        /// Font size.
+        size: f32,
+    },
+}
+
+/// One example program.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Example {
+    /// Stable identifier, used in links and in tests.
+    pub slug: &'static str,
+    /// Name shown in the examples menu.
+    pub title: &'static str,
+    /// Heading that the menu lists the example under.
+    pub group: &'static str,
+    /// One sentence on what the example shows.
+    pub summary: &'static str,
+    /// Modules of the example, as pairs of a module name and its source. The
+    /// first module is the entry module.
+    pub files: &'static [(&'static str, &'static str)],
+    /// What the sandbox does with the example.
+    pub expect: Expectation,
+}
+
+impl Example {
+    /// The project that holds the modules of this example.
+    #[must_use]
+    pub fn project(&self) -> Project;
+}
+
+/// What the sandbox does with an example.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Expectation {
+    /// The example checks without an error and runs to its end.
+    Runs,
+    /// The check reports errors, which the example shows on purpose.
+    CheckErrors,
+    /// The example checks, and a runtime error ends its run on purpose.
+    RuntimeError,
+}
+
+/// One frame of the traceback of a runtime error.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Frame {
+    /// Name of the module, or the chunk name of a frame outside the project.
+    pub file: String,
+    /// One-based line number.
+    pub line: Option<usize>,
+    /// Name of the function, when it has one.
+    pub function: Option<String>,
+}
+
+/// Gas that a run spent at one source line.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GasLine {
+    /// Name of the module, when the charge has a source site.
+    pub file: Option<String>,
+    /// One-based line number.
+    pub line: Option<usize>,
+    /// Name of the function, when it has one.
+    pub function: Option<String>,
+    /// Gas units charged to the line.
+    pub gas: u64,
+}
+
+/// A set of Luau modules. The first module is the entry module.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Project {
+    /// Modules of the project, entry module first.
+    pub files: Vec<SourceFile>,
+}
+
+impl Project {
+    /// The module that a run starts from.
+    #[must_use]
+    pub fn entry(&self) -> Option<&SourceFile>;
+
+    /// The module named `name`.
+    #[must_use]
+    pub fn file(&self, name: &str) -> Option<&SourceFile>;
+
+    /// Construct a project from pairs of a module name and its source. The
+    /// first pair is the entry module.
+    #[must_use]
+    pub fn from_files(files: &[(&str, &str)]) -> Self;
+
+    /// Construct a project of one entry module.
+    #[must_use]
+    pub fn single(source: impl Into<String>) -> Self;
+}
+
+/// Resource budget of one run.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RunLimits {
+    /// Work budget, in gas units.
+    pub gas: u64,
+    /// Memory budget of the VM, in bytes.
+    pub memory_bytes: usize,
+}
+
+/// Result of one run of a project.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RunOutcome {
+    /// Diagnostics that stopped the run before it started, or the runtime
+    /// error that ended it.
     pub diagnostics: Vec<Diagnostic>,
-    /// Captured standard output.
-    pub output: String,
+    /// Lines that the script printed.
+    pub output: Vec<String>,
+    /// Values that the entry module returned, rendered as Luau.
+    pub returned: Vec<String>,
+    /// The runtime error that ended the run.
+    pub failure: Option<RuntimeFailure>,
+    /// Resources that the run used. `None` when the run did not start.
+    pub stats: Option<RunStats>,
+    /// Gas by source line, largest first.
+    pub gas_profile: Vec<GasLine>,
+    /// Drawing commands of the `canvas` host module.
+    pub canvas: Vec<DrawCommand>,
 }
 
-impl RunResult {
-    /// Whether the program ran without errors.
+impl RunOutcome {
+    /// Whether the run ended without an error.
     #[must_use]
     pub fn is_ok(&self) -> bool;
 }
 
-/// A named example program offered by the sandbox UI.
+/// Resources that one run used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Sample {
-    /// Short name shown in the samples menu.
-    pub name: &'static str,
-    /// One-line description of what the sample demonstrates.
-    pub description: &'static str,
-    /// Program source loaded into the editor.
-    pub source: &'static str,
+pub struct RunStats {
+    /// Gas units that the run spent.
+    pub gas_spent: u64,
+    /// Peak of the memory that the VM charged, in bytes.
+    pub peak_memory_bytes: usize,
+    /// The budget of the run.
+    pub limits: RunLimits,
 }
 
-/// Severity of a source diagnostic.
+/// A runtime error that ended a run.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RuntimeFailure {
+    /// Message of the error.
+    pub message: String,
+    /// Frames of the traceback, innermost first.
+    pub traceback: Vec<Frame>,
+}
+
+/// Severity of a diagnostic.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Severity {
     /// The program cannot be checked or executed successfully.
@@ -102,31 +308,75 @@ pub enum Severity {
     Warning,
 }
 
-/// A line and column range in the source editor.
+/// One Luau module of a project.
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceFile {
+    /// Module name, without an extension. Another module requires it as
+    /// `require("./name")`.
+    pub name: String,
+    /// Luau source text.
+    pub source: String,
+}
+
+impl SourceFile {
+    /// File name shown to the user, such as `main.luau`.
+    #[must_use]
+    pub fn display_name(&self) -> String;
+
+    /// Construct a module from its name and source.
+    #[must_use]
+    pub fn new(name: impl Into<String>, source: impl Into<String>) -> Self;
+}
+
+/// A range in one module.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SourceSpan {
     /// One-based line number.
     pub line: usize,
-    /// One-based column number.
+    /// One-based column number, in bytes.
     pub column: usize,
-    /// Length in bytes for the highlighted range.
+    /// Length in bytes of the range on its line.
     pub len: usize,
 }
 
 impl SourceSpan {
-    /// Construct a new source span.
+    /// Construct a source span.
     #[must_use]
     pub const fn new(line: usize, column: usize, len: usize) -> Self;
+
+    /// The span for a diagnostic without a location: the start of the module.
+    #[must_use]
+    pub const fn start() -> Self;
 }
 
-/// Check source without returning execution output.
+/// Checks each module of `project`.
 #[must_use]
-pub fn check(source: &str) -> CheckResult;
+pub fn analyze(project: &Project) -> Analysis;
 
-/// Execute source as one Luau chunk and capture `print` output.
-#[must_use]
-pub fn execute(source: &str) -> RunResult;
+/// The bytecode listing of the module named `file`, compiled at
+/// `optimization_level`.
+///
+/// # Errors
+/// Returns the compile error when the module does not compile.
+pub fn disassemble(
+    project: &Project,
+    file: &str,
+    optimization_level: u8,
+) -> Result<String, Diagnostic>;
 
-/// Find a sample by name.
+/// File name shown for the module `name`.
 #[must_use]
-pub fn sample_by_name(name: &str) -> Option<&'static Sample>;
+pub fn display_name(name: &str) -> String;
+
+/// The example with the identifier `slug`.
+#[must_use]
+pub fn example(slug: &str) -> Option<&'static Example>;
+
+/// The declarations of the host modules, as pairs of a module name and its
+/// declaration source.
+#[must_use]
+pub fn host_declarations() -> Vec<(&'static str, &'static str)>;
+
+/// Checks `project`, compiles it, and runs its entry module within `limits`.
+#[must_use]
+pub fn run(project: &Project, limits: RunLimits) -> RunOutcome;

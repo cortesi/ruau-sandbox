@@ -1,33 +1,49 @@
+-- The app registers its fixtures, and opens with the welcome example checked
+-- clean and already run.
 eguidev.fixture("sandbox.default")
-local vp = eguidev.root
 
-local fixtures_available = eguidev.fixtures()
-assert(#fixtures_available >= 2, "sandbox fixtures should be registered")
+local names: { [string]: boolean } = {}
+local example_fixtures = 0
+for _, fixture in eguidev.fixtures() do
+    names[fixture.name] = true
+    if string.sub(fixture.name, 1, 8) == "example." then
+        example_fixtures += 1
+    end
+end
+for _, name in { "sandbox.default", "sandbox.error", "example.welcome", "example.modules" } do
+    assert(names[name], "fixture " .. name .. " should be registered")
+end
 
-local ruau_link = eguidev.widget("app.title.ruau"):state()
-assert(ruau_link ~= nil)
-assert(ruau_link.role == "link", "Ruau title should be a link")
+local title = eguidev.widget("app.title.ruau"):expect({ role = "link" })
+assert(title ~= nil)
 assert(
-    ruau_link.value_text == "https://github.com/cortesi/ruau",
-    "Ruau title link should point at the Ruau repository"
+    title.value_text == "https://github.com/cortesi/ruau",
+    "the Ruau title should link to the Ruau repository, got " .. title.value_text
 )
+eguidev.widget("link.repo"):expect({ role = "link", value = "https://github.com/cortesi/ruau" })
+eguidev.widget("link.docs"):expect({ role = "link", value = "https://docs.rs/ruau" })
+eguidev.widget("link.source"):expect({ role = "link", value = "https://github.com/cortesi/ruau-sandbox" })
 
-local editor = eguidev.widget("editor.source")
-local editor_state = editor:state()
-assert(editor_state ~= nil)
-assert(editor_state.role == "text_edit", "source editor should be a text edit")
-assert(editor_state.multiline == true, "source editor should be multiline")
-assert(string.find(editor_state.value_text, "print(", 1, true) ~= nil, "default source should be visible")
-assert(
-    string.find(editor_state.value_text, "function area", 1, true) ~= nil,
-    "default source should include a function declaration"
-)
+eguidev.widget("examples.current"):expect({ value = "Welcome" })
+eguidev.widget("editor.tab.main"):expect({ selected = true })
+eguidev.widget("editor.tab.remove"):expect({ present = false })
+local editor = eguidev.widget("editor.source"):expect({
+    role = "text_edit",
+    value_text_contains = "local GOLDEN_ANGLE",
+})
+assert(editor ~= nil)
+assert(editor.multiline == true, "the source editor should be multiline")
 
-local diagnostics_empty = eguidev.widget("diagnostics.empty"):state()
-assert(diagnostics_empty ~= nil)
-assert(diagnostics_empty.value_text == "No errors", "default source should start without diagnostics")
+local check = eguidev.widget("status.check"):expect({ value = "No problems" })
+assert(check ~= nil)
+eguidev.widget("tab.output"):expect({ selected = true })
+local status = eguidev.widget("output.status"):expect({ value = "Run 1 · ok" })
+assert(status ~= nil)
+eguidev.widget("output.stale"):expect({ present = false })
+eguidev.widget("output.empty"):expect({ present = false })
 
 return {
-    fixture_count = #fixtures_available,
-    editor_len = string.len(editor_state.value_text),
+    fixtures = example_fixtures,
+    check = check.value_text,
+    status = status.value_text,
 }
