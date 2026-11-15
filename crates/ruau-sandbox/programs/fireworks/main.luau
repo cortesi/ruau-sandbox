@@ -4,35 +4,21 @@
 -- in a table that lasts from frame to frame.
 
 type Particle = {
-    x: number,
-    y: number,
-    vx: number,
-    vy: number,
-    age: number,
-    life: number,
-    hue: number,
-    color: string,
-    shell: boolean,
+    x: number, y: number, vx: number, vy: number,
+    age: number, life: number, hue: number, shell: boolean,
+    trail: { number }, -- the last few places: x1, y1, x2, y2, ...
 }
 
 local GRAVITY = 100
 local particles: { Particle } = {}
 local nextLaunch = 0
 
--- A color `#rrggbbaa` with a lower alpha is more transparent. These
--- suffixes fade a spark in 16 steps.
-local ALPHA: { string } = {}
-for step = 1, 16 do
-    local alpha = math.floor(255 * (step / 16) ^ 0.6)
-    ALPHA[step] = string.format("%02x", alpha)
-end
-
 local function add(x: number, y: number, vx: number, vy: number,
     hue: number, shell: boolean)
     table.insert(particles, {
         x = x, y = y, vx = vx, vy = vy, hue = hue, shell = shell,
         age = 0, life = if shell then 10 else 1.6 + math.random(),
-        color = canvas.hsl(hue, 0.9, if shell then 0.85 else 0.65),
+        trail = { x, y },
     })
 end
 
@@ -73,11 +59,20 @@ canvas.animate(function(time: number, delta: number)
             p.vy = p.vy * drag + GRAVITY * delta
             p.x += p.vx * delta
             p.y += p.vy * delta
+            -- The trail keeps the last eight places, so it bends as the
+            -- spark falls.
+            table.insert(p.trail, p.x)
+            table.insert(p.trail, p.y)
+            if #p.trail > 16 then
+                table.remove(p.trail, 1)
+                table.remove(p.trail, 1)
+            end
+            -- The fourth argument of `hsl` is the opacity: the spark
+            -- fades as it ages.
             local fade = 1 - p.age / p.life
-            local color = p.color .. ALPHA[math.ceil(fade * 16)]
-            local tail = if p.shell then 0.1 else 0.05
-            local tx, ty = p.x - p.vx * tail, p.y - p.vy * tail
-            canvas.line(tx, ty, p.x, p.y, color, 1.2 + fade)
+            local light = if p.shell then 0.85 else 0.65
+            local color = canvas.hsl(p.hue, 0.9, light, fade ^ 0.6)
+            canvas.polyline(p.trail, color, 1 + fade)
             i += 1
         end
     end

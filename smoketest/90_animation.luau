@@ -36,25 +36,31 @@ local stepped = eguidev.widget("output.text"):expect({ value_text_contains = "fr
 assert(stepped ~= nil)
 local canvas = eguidev.widget("output.canvas"):expect({ value = 201 })
 assert(canvas ~= nil, "a frame clears the canvas and draws 200 circles")
-local stats = eguidev.widget("output.stats"):expect({ value_text_contains = "frame 2" })
-assert(stats ~= nil)
+-- An animated run shows its gas as a meter toward its budget, not as text
+-- that changes with each frame.
+eguidev.widget("output.stats"):expect({ present = false })
+local budget = eguidev.widget("output.gas_budget"):expect({ value_text = "100,000" })
+assert(budget ~= nil)
+local meter = eguidev.widget("output.gas_meter"):state()
+assert(meter ~= nil)
+local filled = meter.value
+assert(type(filled) == "number" and filled > 0 and filled < 1, "two frames fill part of the meter")
 
 -- Playing spends the budget, and the animation then waits for more gas.
 eguidev.widget("animation.toggle"):click()
 local spent = status:wait({ value_text_contains = "out of gas" }, { timeout_ms = 30000 })
 assert(spent ~= nil, "the animation should stop when its budget is spent")
-local at_limit = eguidev.widget("output.stats"):expect({
-    value_text_contains = "100,000 of 100,000 gas",
-})
-assert(at_limit ~= nil)
+local at_limit = eguidev.widget("output.gas_meter"):expect({ value = 1 })
+assert(at_limit ~= nil, "a spent budget fills the meter")
 eguidev.widget("animation.toggle"):wait({ present = false })
 
 -- More gas plays it on. Under automation it waits for a step.
 eguidev.widget("animation.add_gas"):click()
-local topped_up = eguidev.widget("output.stats"):expect({
-    value_text_contains = "of 200,000 gas",
-})
+local topped_up = eguidev.widget("output.gas_budget"):expect({ value_text = "200,000" })
 assert(topped_up ~= nil)
+local half = eguidev.widget("output.gas_meter"):state()
+assert(half ~= nil)
+assert(half.value == 0.5, "the spent gas is half of the new budget")
 eguidev.widget("animation.step"):click()
 local resumed = status:expect({ value_text_contains = "paused" })
 assert(resumed ~= nil)
@@ -79,7 +85,6 @@ eguidev.widget("tab.gas"):click()
 eguidev.widget("gas.limit"):set_value(3)
 
 return {
-    stepped = stats.value_text,
-    spent = at_limit.value_text,
+    filled_after_two_frames = filled,
     topped_up = topped_up.value_text,
 }

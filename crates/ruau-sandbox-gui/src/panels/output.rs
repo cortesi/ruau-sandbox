@@ -38,7 +38,7 @@ fn show_summary(ui: &mut Ui, state: &mut AppState, record: &RunRecord) {
     let playback = state
         .playback
         .as_ref()
-        .map(|playback| (playback.playing, playback.out_of_gas, playback.frames));
+        .map(|playback| (playback.playing, playback.out_of_gas));
     let mut action = None;
     eguidev::container(ui, "output.summary", |ui| {
         ui.horizontal(|ui| {
@@ -48,9 +48,9 @@ fn show_summary(ui: &mut Ui, state: &mut AppState, record: &RunRecord) {
                 ("failed", theme::BAD)
             } else {
                 match playback {
-                    Some((_, true, _)) => ("out of gas", theme::WARN),
-                    Some((true, _, _)) => ("animating", theme::GOOD),
-                    Some((false, _, _)) => ("paused", theme::MUTED),
+                    Some((_, true)) => ("out of gas", theme::WARN),
+                    Some((true, _)) => ("animating", theme::GOOD),
+                    Some((false, _)) => ("paused", theme::MUTED),
                     None => ("ok", theme::GOOD),
                 }
             };
@@ -60,7 +60,7 @@ fn show_summary(ui: &mut Ui, state: &mut AppState, record: &RunRecord) {
                     .strong()
                     .color(color),
             );
-            if let Some((playing, out_of_gas, _)) = playback {
+            if let Some((playing, out_of_gas)) = playback {
                 action = show_playback_controls(ui, state, playing, out_of_gas);
             }
             if state.modified_since_run() {
@@ -72,26 +72,21 @@ fn show_summary(ui: &mut Ui, state: &mut AppState, record: &RunRecord) {
         });
         // The resources are on their own line: in a narrow pane they wrap,
         // and must not run into the status.
-        if let Some(stats) = record.outcome.stats {
-            ui.dev_label(
-                "output.stats",
-                RichText::new(stats_text(
-                    stats,
-                    record,
-                    playback.map(|(_, _, frames)| frames),
-                ))
-                .color(theme::MUTED)
-                .small(),
-            )
-            .on_hover_text(
-                "Gas is the work that the VM metered. The host sets the gas and the \
-                 memory budget of each run. Each frame of an animation spends gas from \
-                 the same budget.",
-            );
-            if playback.is_some() {
-                let fraction = stats.gas_spent as f32 / stats.limits.gas.max(1) as f32;
-                widgets::meter(ui, "output.gas_meter", fraction, theme::heat(fraction));
+        match (record.outcome.stats, playback) {
+            (Some(stats), Some(_)) => show_gas_meter(ui, stats),
+            (Some(stats), None) => {
+                ui.dev_label(
+                    "output.stats",
+                    RichText::new(stats_text(stats, record))
+                        .color(theme::MUTED)
+                        .small(),
+                )
+                .on_hover_text(
+                    "Gas is the work that the VM metered. The host sets the gas and the \
+                     memory budget of each run.",
+                );
             }
+            (None, _) => {}
         }
     });
     match action {
@@ -157,18 +152,42 @@ fn show_playback_controls(
     action
 }
 
-/// The gas, the memory, and the time of a run, or the count of its frames
-/// when it animates.
-fn stats_text(stats: RunStats, record: &RunRecord, frames: Option<u64>) -> String {
-    let last = frames.map_or_else(
-        || widgets::duration(record.elapsed),
-        |frames| format!("frame {}", widgets::grouped(frames)),
-    );
+/// Shows the gas of an animated run as a meter that fills toward the
+/// budget. No text changes from frame to frame: the numbers are in the
+/// hover of the meter and in the Gas tab.
+fn show_gas_meter(ui: &mut Ui, stats: RunStats) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("gas").color(theme::MUTED).small());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.dev_label(
+                "output.gas_budget",
+                RichText::new(widgets::grouped(stats.limits.gas))
+                    .color(theme::MUTED)
+                    .small(),
+            )
+            .on_hover_text("The gas budget of this run");
+            let fraction = stats.gas_spent as f32 / stats.limits.gas.max(1) as f32;
+            widgets::meter(ui, "output.gas_meter", fraction, theme::heat(fraction)).on_hover_text(
+                format!(
+                    "{} of {} gas spent, peak memory {}. Each frame of the animation spends \
+                     gas from the budget of the run.",
+                    widgets::grouped(stats.gas_spent),
+                    widgets::grouped(stats.limits.gas),
+                    widgets::bytes(stats.peak_memory_bytes),
+                ),
+            );
+        });
+    });
+}
+
+/// The gas, the memory, and the time of a run.
+fn stats_text(stats: RunStats, record: &RunRecord) -> String {
     format!(
-        "{} of {} gas · peak {} · {last}",
+        "{} of {} gas · peak {} · {}",
         widgets::grouped(stats.gas_spent),
         widgets::grouped(stats.limits.gas),
         widgets::bytes(stats.peak_memory_bytes),
+        widgets::duration(record.elapsed),
     )
 }
 

@@ -123,15 +123,15 @@ pub fn meter(ui: &mut Ui, id: &str, fraction: f32, color: Color32) -> Response {
         Some(eguidev::WidgetValue::Float(f64::from(fraction))),
         |ui| {
             let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(ui.available_width(), 6.0), Sense::hover());
+                ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.0), Sense::hover());
             if ui.is_rect_visible(rect) {
                 let painter = ui.painter();
-                painter.rect_filled(rect, 3, theme::HEADER);
+                painter.rect_filled(rect, 4, theme::HEADER);
                 let filled = egui::Rect::from_min_size(
                     rect.min,
                     egui::vec2(rect.width() * fraction, rect.height()),
                 );
-                painter.rect_filled(filled, 3, color);
+                painter.rect_filled(filled, 4, color);
             }
             response
         },

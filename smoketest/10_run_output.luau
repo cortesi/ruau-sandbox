@@ -11,12 +11,12 @@ assert(canvas ~= nil)
 local commands = canvas.value
 assert(type(commands) == "number" and commands > 0, "the canvas should hold drawing commands")
 
-local stats = eguidev.widget("output.stats"):expect({ visible = true })
-assert(stats ~= nil)
-assert(
-    string.match(stats.value_text, "^[%d,]+ of 50,000,000 gas · peak [%d.]+ [KM]iB · frame 0$") ~= nil,
-    "the stats should give gas, memory, and the frame, got " .. stats.value_text
-)
+-- An animated run shows its gas as a meter toward its budget.
+local budget = eguidev.widget("output.gas_budget"):expect({ value_text = "50,000,000" })
+assert(budget ~= nil)
+local meter = eguidev.widget("output.gas_meter"):expect({ visible = true })
+assert(meter ~= nil)
+eguidev.widget("output.stats"):expect({ present = false })
 
 eguidev.widget("action.run"):click()
 local status = eguidev.widget("output.status"):expect({ value = "Run 2 · paused" })
@@ -41,5 +41,5 @@ return {
     status = status.value_text,
     output = output.value_text,
     canvas_commands = commands,
-    stats = stats.value_text,
+    stats = timed.value_text,
 }

@@ -29,13 +29,8 @@ local function draw(shape: Shape, x: number, color: string)
         local w, h = shape.width * 30, shape.height * 30
         canvas.rect(x - w / 2, 220 - h, w, h, color)
     else
-        -- The canvas has no triangle, so stack lines that narrow.
-        local w, h = shape.base * 30, shape.height * 30
-        for up = 0, h, 1.5 do
-            local half = w / 2 * (1 - up / h)
-            local y = 220 - up
-            canvas.line(x - half, y, x + half, y, color, 2)
-        end
+        local half, top = shape.base * 15, 220 - shape.height * 30
+        canvas.polygon({ x - half, 220, x + half, 220, x, top }, color)
     end
 end
 

@@ -35,15 +35,16 @@ local series: { Series } = {
     end },
 }
 for index, s in series do
-    -- Each curve is a chain of short lines between samples.
-    local u0, v0 = toCanvas(X_MIN, s.f(X_MIN))
-    for step = 1, STEPS do
+    -- Each curve is one polyline through its samples.
+    local points = {}
+    for step = 0, STEPS do
         local x = X_MIN + (X_MAX - X_MIN) * step / STEPS
-        local u1, v1 = toCanvas(x, s.f(x))
-        canvas.line(u0, v0, u1, v1, s.color, 2)
-        u0, v0 = u1, v1
+        local u, v = toCanvas(x, s.f(x))
+        table.insert(points, u)
+        table.insert(points, v)
     end
+    canvas.polyline(points, s.color, 2)
     canvas.rect(LEFT + 110 * index - 110, 18, 14, 3, s.color)
     canvas.text(LEFT + 110 * index - 90, 12, s.label, s.color, 12)
 end
-print(`plotted {#series} functions with {STEPS} segments each`)
+print(`plotted {#series} functions, {STEPS + 1} samples each`)

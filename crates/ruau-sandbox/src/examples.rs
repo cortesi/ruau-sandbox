@@ -68,7 +68,7 @@ pub const EXAMPLES: &[Example] = &[
         slug: "torus",
         title: "Torus",
         group: "Showcase",
-        summary: "A wireframe torus that turns in 3D, shaded by depth.",
+        summary: "A solid torus that turns in 3D, with shaded faces and a highlight.",
         files: &[("main", include_str!("../programs/torus/main.luau"))],
         expect: Expectation::Runs,
         gas: None,

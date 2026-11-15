@@ -47,8 +47,9 @@ for node: Tree, depth: number in coroutine.wrap(function()
 end) do
     column += 1
     local x, y = 20 + 40 * column, 60 + 70 * depth
-    local gold = node.value <= c.value
-    canvas.circle(x, y, 15, if gold then "#f2c466" else "#82aaff")
-    canvas.text(x - 8, y - 7, tostring(node.value), "#0c0e14", 13)
+    local color = if node.value <= c.value then "#f2c466" else "#82aaff"
+    canvas.circle(x, y, 15, "#161b27")
+    canvas.ring(x, y, 15, color, 2)
+    canvas.text(x - 8, y - 7, tostring(node.value), color, 13)
 end
 return column

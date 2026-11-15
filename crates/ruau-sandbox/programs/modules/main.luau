@@ -4,13 +4,20 @@
 local geometry = require("./geometry")
 local palette = require("./palette")
 
--- A parameter can have a type that another module exports.
-local function outline(polygon: geometry.Polygon, color: string)
-    for i, a in polygon do
-        local b = polygon[i % #polygon + 1]
-        canvas.line(a.x, a.y, b.x, b.y, color, 2)
-        canvas.circle(a.x, a.y, 3, color)
+-- A parameter can have a type that another module exports. The
+-- canvas takes the corners as one flat list: x1, y1, x2, y2, ...
+local function draw(polygon: geometry.Polygon, swatch: palette.Swatch)
+    local flat = {}
+    for _, corner in polygon do
+        table.insert(flat, corner.x)
+        table.insert(flat, corner.y)
+        canvas.circle(corner.x, corner.y, 3, swatch.line)
     end
+    canvas.polygon(flat, swatch.fill)
+    -- The first corner again closes the outline.
+    table.insert(flat, flat[1])
+    table.insert(flat, flat[2])
+    canvas.polyline(flat, swatch.line, 2)
 end
 
 local RADIUS = 50
@@ -28,9 +35,9 @@ for sides = 3, 8 do
     local swatch = palette.swatch(sides)
     local percent = geometry.area(polygon) / circle * 100
 
-    -- The disc behind each polygon is the circle through its corners.
-    canvas.circle(center.x, center.y, RADIUS, palette.disc)
-    outline(polygon, swatch.fill)
+    -- The ring around each polygon is the circle through its corners.
+    canvas.ring(center.x, center.y, RADIUS, palette.circle, 1.5)
+    draw(polygon, swatch)
     local x, y = center.x - 36, center.y + RADIUS + 12
     local share = string.format("%.1f%% of circle", percent)
     canvas.text(x, y, `{sides} sides`, swatch.label, 12)
