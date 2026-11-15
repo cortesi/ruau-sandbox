@@ -22,6 +22,7 @@ mod editor;
 mod highlight;
 mod layout;
 mod panels;
+mod share;
 mod state;
 mod statusbar;
 mod theme;
@@ -82,6 +83,13 @@ impl SandboxApp {
     #[must_use]
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         Self::with_state(cc, false, AppState::default())
+    }
+
+    /// Construct the sandbox with what the fragment of a link names, or
+    /// with its first example when the fragment names nothing.
+    #[must_use]
+    pub fn from_link(cc: &eframe::CreationContext<'_>, fragment: &str) -> Self {
+        Self::with_state(cc, false, AppState::from_link(fragment))
     }
 
     /// Construct the sandbox with `state`, and with native automation when

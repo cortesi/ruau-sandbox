@@ -1,12 +1,15 @@
 //! The top bar: the title, the examples menu, the links, and the run button.
 
+use std::time::Duration;
+
 use egui::{
     FontFamily, FontId, Key, KeyboardShortcut, Modifiers, RichText, TextFormat, Ui, text::LayoutJob,
 };
 use eguidev::DevUiExt;
 use ruau_sandbox::{EXAMPLES, Example};
+use web_time::Instant;
 
-use crate::{state::AppState, theme, widgets};
+use crate::{share, state::AppState, theme, widgets};
 
 /// Keyboard shortcut that runs the project.
 pub const RUN_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Enter);
@@ -38,9 +41,15 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
                 ui.heading(RichText::new("Sandbox").color(theme::TEXT));
             });
             ui.add_space(10.0);
-            ui.dev_menu_button("examples.menu", "Examples  ⏷", |ui| {
-                show_examples_menu(ui, state);
-            });
+            // The arrow is painted, so that it is centered on the text: the
+            // arrow glyphs of the fonts sit above the middle of the line.
+            // The spaces after the text keep room for it.
+            let menu =
+                ui.dev_menu_button("examples.menu", "Examples\u{a0}\u{a0}\u{a0}\u{a0}", |ui| {
+                    show_examples_menu(ui, state);
+                });
+            let button = menu.response.rect;
+            paint_menu_arrow(ui, egui::pos2(button.right() - 15.0, button.center().y));
             if let Some(example) = state.example {
                 let title = if state.modified {
                     format!("{} (edited)", example.title)
@@ -66,6 +75,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
                     state.run();
                 }
                 ui.add_space(6.0);
+                show_share(ui, state);
                 ui.dev_hyperlink_to("link.source", "Source", SANDBOX_REPO_URL)
                     .on_hover_text("The source of this sandbox");
                 ui.dev_hyperlink_to("link.docs", "Docs", RUAU_DOCS_URL)
@@ -75,6 +85,77 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
             });
         });
     });
+}
+
+/// Paints a small arrow that points down, centered on `center`.
+fn paint_menu_arrow(ui: &Ui, center: egui::Pos2) {
+    let (half_width, half_height) = (4.0, 2.5);
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            egui::pos2(center.x - half_width, center.y - half_height),
+            egui::pos2(center.x + half_width, center.y - half_height),
+            egui::pos2(center.x, center.y + half_height),
+        ],
+        theme::MUTED,
+        egui::Stroke::NONE,
+    ));
+}
+
+/// How long the notice of the share button stays.
+const SHARE_NOTICE: Duration = Duration::from_secs(3);
+
+/// Shows the share button, which copies a link to the project, and the
+/// notice of its last use.
+fn show_share(ui: &mut Ui, state: &mut AppState) {
+    if ui
+        .dev_button("action.share", "Share")
+        .on_hover_text("Copy a link that opens this project in the sandbox")
+        .clicked()
+    {
+        let notice = match state.link(&share_base(ui)) {
+            Some(link) => {
+                ui.ctx().copy_text(link);
+                "Link copied"
+            }
+            None => "Too long for a link",
+        };
+        state.share_notice = Some((Instant::now(), notice));
+    }
+    if let Some((since, notice)) = state.share_notice {
+        let age = since.elapsed();
+        if age < SHARE_NOTICE {
+            ui.dev_label(
+                "share.notice",
+                RichText::new(notice).color(theme::MUTED).small(),
+            );
+            ui.ctx().request_repaint_after(SHARE_NOTICE - age);
+        } else {
+            state.share_notice = None;
+        }
+    }
+}
+
+/// The address of the sandbox that a link opens: the page itself in a
+/// browser, and the hosted sandbox in the native app.
+#[cfg(target_arch = "wasm32")]
+fn share_base(_ui: &Ui) -> String {
+    web_sys::window()
+        .and_then(|window| {
+            let location = window.location();
+            Some(format!(
+                "{}{}",
+                location.origin().ok()?,
+                location.pathname().ok()?
+            ))
+        })
+        .unwrap_or_else(|| share::HOSTED_URL.to_owned())
+}
+
+/// The address of the sandbox that a link opens: the page itself in a
+/// browser, and the hosted sandbox in the native app.
+#[cfg(not(target_arch = "wasm32"))]
+fn share_base(_ui: &Ui) -> String {
+    share::HOSTED_URL.to_owned()
 }
 
 /// Shows the examples, under the heading of each group.

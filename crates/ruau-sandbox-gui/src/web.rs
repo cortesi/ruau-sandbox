@@ -26,7 +26,16 @@ pub async fn run() {
         .start(
             canvas,
             eframe::WebOptions::default(),
-            Box::new(|cc| Ok(Box::new(ruau_sandbox_gui::SandboxApp::new(cc)))),
+            Box::new(|cc| {
+                // The fragment of the address names an example or holds a
+                // project.
+                let fragment = window()
+                    .and_then(|window| window.location().hash().ok())
+                    .unwrap_or_default();
+                Ok(Box::new(ruau_sandbox_gui::SandboxApp::from_link(
+                    cc, &fragment,
+                )))
+            }),
         )
         .await
         .expect("failed to start eframe web app");

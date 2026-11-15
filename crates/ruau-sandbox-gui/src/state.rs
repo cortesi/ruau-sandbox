@@ -9,7 +9,10 @@ use ruau_sandbox::{
 };
 use web_time::Instant;
 
-use crate::layout::DEFAULT_SPLIT_RATIO;
+use crate::{
+    layout::DEFAULT_SPLIT_RATIO,
+    share::{self, Shared},
+};
 
 /// A tab of the results pane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +94,17 @@ impl RunRecord {
     }
 }
 
+/// The gas of the last run, for the marks in the gutter of the editor.
+#[derive(Debug, Clone, Default)]
+pub struct GasMarks {
+    /// Gas by one-based line of the module that the editor shows.
+    pub lines: HashMap<usize, u64>,
+    /// Gas of the most expensive line of the run, in any module.
+    pub peak: u64,
+    /// Gas of the whole run.
+    pub total: u64,
+}
+
 /// A request to show a line of a module in the editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Jump {
@@ -146,6 +160,8 @@ pub struct AppState {
     pub api_module: usize,
     /// The part of the width of the workspace that the editor pane takes.
     pub split_ratio: f32,
+    /// What the last use of the share button did, and when.
+    pub share_notice: Option<(Instant, &'static str)>,
     /// Scroll position of the editor.
     pub editor_scroll: ScrollAreaState,
     /// Scroll position of the console.
@@ -185,6 +201,7 @@ impl AppState {
             cursor: None,
             api_module: 0,
             split_ratio: DEFAULT_SPLIT_RATIO,
+            share_notice: None,
             editor_scroll: ScrollAreaState::default(),
             output_scroll: ScrollAreaState::default(),
             examples_scroll: ScrollAreaState::default(),
@@ -200,6 +217,30 @@ impl AppState {
     #[must_use]
     pub fn with_source(source: String) -> Self {
         Self::new(Project::single(source), None)
+    }
+
+    /// A state that holds what the fragment of a link names, after its first
+    /// run, or the first example when the fragment names nothing.
+    #[must_use]
+    pub fn from_link(fragment: &str) -> Self {
+        match share::parse(fragment) {
+            Some(Shared::Example(example)) => Self::from_example(example),
+            Some(Shared::Project(project)) => {
+                let mut state = Self::new(project, None);
+                state.run();
+                state
+            }
+            None => Self::default(),
+        }
+    }
+
+    /// The address of a link that opens this project in the sandbox at
+    /// `base`, or `None` when the sources are too long for a link.
+    #[must_use]
+    pub fn link(&self, base: &str) -> Option<String> {
+        let example = self.example.filter(|_| !self.modified);
+        let fragment = share::fragment(&self.project, example)?;
+        Some(format!("{base}{fragment}"))
     }
 
     /// A state that holds `example`, after its first run.
@@ -338,29 +379,27 @@ impl AppState {
     }
 
     /// The gas that the last run spent on each line of the module named
-    /// `file`, and the gas of the most expensive line of the run.
+    /// `file`. The marks are empty after an edit: a run belongs to the
+    /// sources that it ran, and its lines no longer match the editor.
     #[must_use]
-    pub fn gas_by_line(&self, file: &str) -> (HashMap<usize, u64>, u64) {
-        let mut lines = HashMap::new();
-        let mut peak = 0;
-        // A run belongs to the sources that it ran: after an edit, its lines
-        // no longer match the editor.
+    pub fn gas_marks(&self, file: &str) -> GasMarks {
+        let mut marks = GasMarks::default();
         if self.modified_since_run() {
-            return (lines, peak);
+            return marks;
         }
         let Some(record) = &self.last_run else {
-            return (lines, peak);
+            return marks;
         };
         for entry in &record.outcome.gas_profile {
-            let Some(line) = entry.line else { continue };
-            if entry.file.as_deref() == Some(file) {
-                *lines.entry(line).or_insert(0) += entry.gas;
+            marks.peak = marks.peak.max(entry.gas);
+            marks.total += entry.gas;
+            if let Some(line) = entry.line
+                && entry.file.as_deref() == Some(file)
+            {
+                *marks.lines.entry(line).or_insert(0) += entry.gas;
             }
         }
-        for gas in record.outcome.gas_profile.iter().map(|entry| entry.gas) {
-            peak = peak.max(gas);
-        }
-        (lines, peak)
+        marks
     }
 
     /// Whether a source changed after the last run.

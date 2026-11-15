@@ -29,6 +29,7 @@ devtools = ["dep:eguidev_runtime"]
 [dependencies]
 ruau-sandbox.workspace = true
 anyhow = "1.0.100"
+base64 = "0.22"
 eframe = { version = "0.37.0", features = ["glow"] }
 egui = "0.37.0"
 egui-ruau = { path = "../../../../public/egui-ruau/crates/egui-ruau" }
@@ -47,5 +48,6 @@ wasm-bindgen-futures = "=0.4.76"
 web-sys = { version = "=0.3.103", features = [
     "Document",
     "HtmlCanvasElement",
+    "Location",
     "Window",
 ] }

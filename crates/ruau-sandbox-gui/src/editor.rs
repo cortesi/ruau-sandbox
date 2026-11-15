@@ -1,7 +1,7 @@
 //! The editor pane: the tabs of the modules, and the source of the active
 //! module with line numbers, diagnostic marks, gas marks, and type hovers.
 
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 use egui::{
     Align, Frame, Galley, Margin, Pos2, Rect, RichText, Stroke, TextBuffer, TextEdit, TextStyle,
@@ -11,14 +11,14 @@ use egui::{
 };
 use egui_ruau::{CodeTheme, Marks, highlight::Language};
 use eguidev::{
-    WidgetMeta, WidgetRole, WidgetRoleMeta, WidgetValue, capture_layout_with_galley,
+    DevUiExt, WidgetMeta, WidgetRole, WidgetRoleMeta, WidgetValue, capture_layout_with_galley,
     take_widget_value_override, track_response,
 };
 use ruau_sandbox::{Analysis, Diagnostic, Severity};
 
 use crate::{
     highlight,
-    state::AppState,
+    state::{AppState, GasMarks, Tab},
     theme,
     widgets::{self, Badge},
 };
@@ -39,10 +39,8 @@ struct TextContext<'a> {
     marks: &'a Marks,
     /// The analysis of the project.
     analysis: &'a Analysis,
-    /// Gas of the last run by one-based line of the active module.
-    gas: &'a HashMap<usize, u64>,
-    /// Gas of the most expensive line of the last run.
-    gas_peak: u64,
+    /// Gas of the last run, for the marks in the gutter.
+    gas: &'a GasMarks,
     /// One-based line that the editor must show.
     jump: Option<usize>,
 }
@@ -65,6 +63,7 @@ fn show_tabs(ui: &mut Ui, state: &mut AppState) {
     let mut select = None;
     let mut add = false;
     let mut remove = None;
+    let mut open_gas = false;
     eguidev::container(ui, "editor.tabs", |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -114,8 +113,18 @@ fn show_tabs(ui: &mut Ui, state: &mut AppState) {
                     remove = Some(state.active);
                 }
             }
+            if !state.gas_marks(&state.active_file().name).lines.is_empty() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if show_gas_legend(ui) {
+                        open_gas = true;
+                    }
+                });
+            }
         });
     });
+    if open_gas {
+        state.tab = Tab::Gas;
+    }
     if let Some(index) = select {
         state.set_active(index);
     }
@@ -125,6 +134,39 @@ fn show_tabs(ui: &mut Ui, state: &mut AppState) {
     if let Some(index) = remove {
         state.remove_file(index);
     }
+}
+
+/// Shows the legend of the gas marks in the gutter: the colors from a cheap
+/// line to the most expensive one, and a link to the Gas tab. Returns
+/// whether the user clicked the link.
+fn show_gas_legend(ui: &mut Ui) -> bool {
+    const STEPS: usize = 6;
+    ui.spacing_mut().item_spacing.x = 6.0;
+    let clicked = ui
+        .dev_link(
+            "editor.gas_legend",
+            RichText::new("gas per line").color(theme::MUTED).small(),
+        )
+        .on_hover_text(
+            "The mark beside each line number shows the gas that the line spent in the last \
+             run, from cheap to expensive. Select to open the Gas tab.",
+        )
+        .clicked();
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(GAS_MARK_WIDTH * 2.0 * STEPS as f32, 8.0),
+        egui::Sense::hover(),
+    );
+    // The layout runs right to left, and the colors run left to right.
+    let step = rect.width() / STEPS as f32;
+    for index in 0..STEPS {
+        let cell = Rect::from_min_size(
+            egui::pos2(rect.left() + step * index as f32, rect.top()),
+            egui::vec2(step - 1.0, rect.height()),
+        );
+        let fraction = index as f32 / (STEPS - 1) as f32;
+        ui.painter().rect_filled(cell, 1, theme::heat(fraction));
+    }
+    clicked
 }
 
 /// Shows the source of the active module in a scroll area.
@@ -138,7 +180,7 @@ fn show_source(ui: &mut Ui, state: &mut AppState) {
 
     let code_theme = highlight::code_theme();
     let marks = highlight::diagnostics_to_marks(state.analysis.file_diagnostics(&file));
-    let (gas, gas_peak) = state.gas_by_line(&file);
+    let gas = state.gas_marks(&file);
     let jump = state
         .jump
         .take_if(|jump| jump.file == file)
@@ -149,7 +191,6 @@ fn show_source(ui: &mut Ui, state: &mut AppState) {
         marks: &marks,
         analysis: &state.analysis,
         gas: &gas,
-        gas_peak,
         jump,
     };
     let mut layouter = egui_ruau::layouter(&code_theme, Language::Luau, &marks);
@@ -230,6 +271,26 @@ fn show_text(
         show_line(ui, &output, &lines, source, line);
     }
     if let Some(pointer) = response.hover_pos()
+        && pointer.x < response.rect.min.x + gutter_width
+        && let Some(text) = gas_hover(context, &lines, pointer)
+    {
+        eguidev::publish_rect_meta(
+            ui,
+            "editor.gas_hover",
+            Rect::from_center_size(pointer, egui::Vec2::splat(2.0)),
+            WidgetMeta {
+                role: WidgetRoleMeta::Plain(WidgetRole::Label),
+                label: Some("gas".to_owned()),
+                value: Some(WidgetValue::Text(text.clone())),
+                visible: true,
+                ..WidgetMeta::default()
+            },
+        );
+        response.clone().on_hover_ui_at_pointer(|ui| {
+            ui.label(text);
+        });
+    }
+    if let Some(pointer) = response.hover_pos()
         && let Some(hover) = hover_at(context, &output, source, pointer)
     {
         // Automation reads what the tooltip says from this record: a tooltip
@@ -304,23 +365,37 @@ fn paint_gutter_chrome(ui: &Ui, output: &TextEditOutput, gutter_width: f32) {
 /// Paints a mark in the gutter beside each line that spent gas in the last
 /// run. The mark is brighter for a line that spent more.
 fn paint_gas_marks(ui: &Ui, output: &TextEditOutput, lines: &[Rect], context: &TextContext<'_>) {
-    if context.gas_peak == 0 {
+    if context.gas.peak == 0 {
         return;
     }
     // The marks are at the left edge of the gutter, clear of the numbers.
     let left = output.response.response.rect.min.x + 3.0;
-    for (line, gas) in context.gas {
+    for (line, gas) in &context.gas.lines {
         let Some(row) = line.checked_sub(1).and_then(|index| lines.get(index)) else {
             continue;
         };
         // The square root keeps a cheap line visible beside a hot loop.
-        let fraction = (*gas as f32 / context.gas_peak as f32).sqrt();
+        let fraction = (*gas as f32 / context.gas.peak as f32).sqrt();
         let mark = Rect::from_min_max(
             egui::pos2(left, row.top() + 1.0),
             egui::pos2(left + GAS_MARK_WIDTH, row.bottom() - 1.0),
         );
         ui.painter().rect_filled(mark, 1, theme::heat(fraction));
     }
+}
+
+/// What the gutter says for the line under `pointer`: the gas that the
+/// line spent in the last run, and its share of the run.
+fn gas_hover(context: &TextContext<'_>, lines: &[Rect], pointer: Pos2) -> Option<String> {
+    let index = lines
+        .iter()
+        .position(|row| row.y_range().contains(pointer.y))?;
+    let gas = *context.gas.lines.get(&(index + 1))?;
+    let share = gas as f64 * 100.0 / context.gas.total.max(1) as f64;
+    Some(format!(
+        "{} gas on this line in the last run ({share:.1}% of the run)",
+        widgets::grouped(gas)
+    ))
 }
 
 /// Scrolls to the one-based `line`, and puts the text cursor at its start.

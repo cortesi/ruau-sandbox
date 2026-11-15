@@ -6,11 +6,14 @@
 // Binaries: ruau-sandbox-gui, ruau-sandbox-web
 // Workspace dependencies: ruau-sandbox
 // Workspace dependents: none
-// Unnameable: crate::state::Jump, crate::state::RunRecord, crate::state::Tab
+// Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::RunRecord, crate::state::Tab
 
 //! egui frontend for the Ruau sandbox.
 
-use std::{collections::HashMap, fmt::Debug, time::Duration};
+use std::{
+    fmt::Debug,
+    time::{Duration, Instant},
+};
 
 use eframe::{CreationContext, epi::App};
 use eguidev::ScrollAreaState;
@@ -52,6 +55,8 @@ pub struct AppState {
     pub api_module: usize,
     /// The part of the width of the workspace that the editor pane takes.
     pub split_ratio: f32,
+    /// What the last use of the share button did, and when.
+    pub share_notice: Option<(Instant, &'static str)>,
     /// Scroll position of the editor.
     pub editor_scroll: ScrollAreaState,
     /// Scroll position of the console.
@@ -74,13 +79,24 @@ impl AppState {
     #[must_use]
     pub fn from_example(example: &'static Example) -> Self;
 
-    /// The gas that the last run spent on each line of the module named
-    /// `file`, and the gas of the most expensive line of the run.
+    /// A state that holds what the fragment of a link names, after its first
+    /// run, or the first example when the fragment names nothing.
     #[must_use]
-    pub fn gas_by_line(&self, file: &str) -> (HashMap<usize, u64>, u64);
+    pub fn from_link(fragment: &str) -> Self;
+
+    /// The gas that the last run spent on each line of the module named
+    /// `file`. The marks are empty after an edit: a run belongs to the
+    /// sources that it ran, and its lines no longer match the editor.
+    #[must_use]
+    pub fn gas_marks(&self, file: &str) -> crate::state::GasMarks;
 
     /// Shows `line` of the module named `file` in the editor.
     pub fn jump_to(&mut self, file: &str, line: usize);
+
+    /// The address of a link that opens this project in the sandbox at
+    /// `base`, or `None` when the sources are too long for a link.
+    #[must_use]
+    pub fn link(&self, base: &str) -> Option<String>;
 
     /// The bytecode listing of the active module at the selected
     /// optimization level, or the error of its compilation.
@@ -115,6 +131,11 @@ impl AppState {
 pub struct SandboxApp {/* private fields */}
 
 impl SandboxApp {
+    /// Construct the sandbox with what the fragment of a link names, or
+    /// with its first example when the fragment names nothing.
+    #[must_use]
+    pub fn from_link(cc: &CreationContext<'_>, fragment: &str) -> Self;
+
     /// Construct the sandbox with its first example.
     #[must_use]
     pub fn new(cc: &CreationContext<'_>) -> Self;
