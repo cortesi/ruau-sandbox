@@ -37,7 +37,9 @@ assert(editor.multiline == true, "the source editor should be multiline")
 local check = eguidev.widget("status.check"):expect({ value = "No problems" })
 assert(check ~= nil)
 eguidev.widget("tab.output"):expect({ selected = true })
-local status = eguidev.widget("output.status"):expect({ value = "Run 1 · ok" })
+-- The welcome example animates, and an animation starts paused under
+-- automation.
+local status = eguidev.widget("output.status"):expect({ value = "Run 1 · paused" })
 assert(status ~= nil)
 eguidev.widget("output.stale"):expect({ present = false })
 eguidev.widget("output.empty"):expect({ present = false })

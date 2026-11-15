@@ -243,9 +243,14 @@ pub fn run_native() -> anyhow::Result<()> {
     let args = NativeArgs::parse();
     let enable_mcp = args.enable_mcp;
     validate_devtools(enable_mcp)?;
+    // A script from the command line runs at startup, as an example does.
     let state = args
         .load_source()?
-        .map_or_else(AppState::default, AppState::with_source);
+        .map_or_else(AppState::default, |source| {
+            let mut state = AppState::with_source(source);
+            state.run();
+            state
+        });
 
     let native_options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,

@@ -1,4 +1,6 @@
 -- The welcome example prints, returns, and draws; a second run counts up.
+-- It animates, and an animation starts paused under automation, at its
+-- frame 0.
 eguidev.fixture("sandbox.default")
 
 local output = eguidev.widget("output.text"):expect({ value = "drew 700 seeds\nreturn 700" })
@@ -12,16 +14,28 @@ assert(type(commands) == "number" and commands > 0, "the canvas should hold draw
 local stats = eguidev.widget("output.stats"):expect({ visible = true })
 assert(stats ~= nil)
 assert(
-    string.match(stats.value_text, "^[%d,]+ of 50,000,000 gas · peak [%d.]+ [KM]iB · [%d.]+ [mµ]s$") ~= nil,
-    "the stats should give gas, memory, and time, got " .. stats.value_text
+    string.match(stats.value_text, "^[%d,]+ of 50,000,000 gas · peak [%d.]+ [KM]iB · frame 0$") ~= nil,
+    "the stats should give gas, memory, and the frame, got " .. stats.value_text
 )
 
 eguidev.widget("action.run"):click()
-local status = eguidev.widget("output.status"):expect({ value = "Run 2 · ok" })
+local status = eguidev.widget("output.status"):expect({ value = "Run 2 · paused" })
 assert(status ~= nil)
 eguidev.widget("output.text"):expect({ value = output.value_text })
 eguidev.widget("output.canvas"):expect({ value = commands })
 eguidev.widget("output.stale"):expect({ present = false })
+
+-- An example without an animation ends, and its stats give its time.
+eguidev.fixture("example.plot")
+local ended = eguidev.widget("output.status"):expect({ value = "Run 1 · ok" })
+assert(ended ~= nil)
+local timed = eguidev.widget("output.stats"):expect({ visible = true })
+assert(timed ~= nil)
+assert(
+    string.match(timed.value_text, "^[%d,]+ of 50,000,000 gas · peak [%d.]+ [KM]iB · [%d.]+ [mµ]s$") ~= nil,
+    "the stats should give gas, memory, and time, got " .. timed.value_text
+)
+eguidev.widget("animation.toggle"):expect({ present = false })
 
 return {
     status = status.value_text,

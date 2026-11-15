@@ -5,9 +5,9 @@ local vp = eguidev.root
 vp:resize({ inner_size = { x = 1280, y = 800 } })
 vp:wait_capture()
 
--- `EXAMPLES` in crates/ruau-sandbox/src/examples.rs holds 17 examples, and
+-- `EXAMPLES` in crates/ruau-sandbox/src/examples.rs holds 22 examples, and
 -- each has an `example.<slug>` fixture.
-local EXAMPLE_COUNT = 17
+local EXAMPLE_COUNT = 22
 local slugs: { string } = {}
 for _, fixture in eguidev.fixtures() do
     if string.sub(fixture.name, 1, 8) == "example." then

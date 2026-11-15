@@ -23,6 +23,15 @@ for i = 1, 8 do
     rolls[i] = math.random(1, 6)
 end
 print(`dice: {table.concat(rolls, " ")}`)
+
+-- 400 random points: the canvas shows the same picture in each run.
+canvas.clear("#0c0e14")
+for _ = 1, 400 do
+    local x, y = math.random(8, 472), math.random(8, 352)
+    local size = 1 + 4 * math.random() ^ 3
+    local color = canvas.hsl(190 + 90 * math.random(), 0.6, 0.6)
+    canvas.circle(x, y, size, color)
+end
 math.randomseed(7)
 local first = math.random(1, 100)
 math.randomseed(7)
