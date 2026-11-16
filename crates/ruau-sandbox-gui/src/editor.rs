@@ -23,9 +23,6 @@ use crate::{
     widgets::{self, Badge},
 };
 
-/// Space on each side of the line numbers.
-const GUTTER_PADDING: f32 = 10.0;
-
 /// Width of the gas mark beside a line number.
 const GAS_MARK_WIDTH: f32 = 3.0;
 
@@ -229,9 +226,7 @@ fn show_text(
     layouter: &mut dyn FnMut(&Ui, &dyn TextBuffer, f32) -> Arc<Galley>,
 ) -> (egui::Response, Option<(usize, usize)>) {
     let line_count = source.lines().count().max(1);
-    let digits = line_count.max(10).to_string().len();
-    let glyph_width = ui.fonts_mut(|fonts| fonts.glyph_width(&context.code_theme.gutter_font, '0'));
-    let gutter_width = (digits as f32).mul_add(glyph_width, GUTTER_PADDING * 2.0);
+    let gutter_width = egui_ruau::gutter_width(ui, context.code_theme, line_count);
     // The fields of `Margin` are `i8`. Round the width up so that the gutter
     // is never too narrow, and paint the chrome from the rounded value so
     // that it lines up with the text.
@@ -250,7 +245,7 @@ fn show_text(
                     .desired_rows(1)
                     .code_editor()
                     .frame(Frame::NONE.inner_margin(Margin {
-                        left: gutter_margin + 6,
+                        left: gutter_margin,
                         right: 8,
                         top: 6,
                         bottom: 6,
@@ -262,8 +257,11 @@ fn show_text(
         .inner;
     let response = output.response.response.clone();
 
-    let lines = line_rows(&output);
-    paint_gutter_chrome(ui, &output, gutter_width);
+    let lines = egui_ruau::line_rects(&output);
+    // The line between the gutter and the text is midway between the
+    // numbers and the text.
+    let chrome_width = gutter_width - f32::from(context.code_theme.gutter_padding) / 2.0;
+    paint_gutter_chrome(ui, &output, chrome_width);
     paint_gas_marks(ui, &output, &lines, context);
     egui_ruau::paint_gutter(ui, &output, context.code_theme, context.marks);
 
@@ -271,7 +269,7 @@ fn show_text(
         show_line(ui, &output, &lines, source, line);
     }
     if let Some(pointer) = response.hover_pos()
-        && pointer.x < response.rect.min.x + gutter_width
+        && pointer.x < response.rect.min.x + chrome_width
         && let Some(text) = gas_hover(context, &lines, pointer)
     {
         eguidev::publish_rect_meta(
@@ -291,7 +289,7 @@ fn show_text(
         });
     }
     if let Some(pointer) = response.hover_pos()
-        && let Some(hover) = hover_at(context, &output, source, pointer)
+        && let Some(hover) = hover_at(context, &output, pointer)
     {
         // Automation reads what the tooltip says from this record: a tooltip
         // is in its own layer, and shows only after a delay.
@@ -331,19 +329,6 @@ fn show_text(
         },
     );
     (response, cursor)
-}
-
-/// The screen rectangle of the first row of each line of the editor.
-fn line_rows(output: &TextEditOutput) -> Vec<Rect> {
-    let mut lines = Vec::new();
-    let mut starts_line = true;
-    for row in &output.galley.rows {
-        if starts_line {
-            lines.push(row.rect().translate(output.galley_pos.to_vec2()));
-        }
-        starts_line = row.ends_with_newline;
-    }
-    lines
 }
 
 /// Paints the background of the gutter, and the line beside it.
@@ -439,37 +424,9 @@ impl Hover<'_> {
 fn hover_at<'a>(
     context: &TextContext<'a>,
     output: &TextEditOutput,
-    source: &str,
     pointer: Pos2,
 ) -> Option<Hover<'a>> {
-    let local = pointer - output.galley_pos;
-    let cursor = output.galley.cursor_from_pos(local);
-    let gap = output.galley.pos_from_cursor(cursor);
-    if local.y < gap.top() || local.y > gap.bottom() {
-        return None;
-    }
-    // The cursor is the gap between two characters that is nearest to the
-    // pointer. The character under the pointer is on the side of the gap
-    // that the pointer is on.
-    let index = if local.x < gap.left() {
-        cursor.index.0.checked_sub(1)?
-    } else {
-        cursor.index.0
-    };
-    let character = source.chars().nth(index)?;
-    if character.is_whitespace() {
-        return None;
-    }
-    let left = output.galley.pos_from_cursor(CCursor::new(index)).left();
-    let right = output
-        .galley
-        .pos_from_cursor(CCursor::new(index + 1))
-        .left();
-    if right > left && !(left..=right).contains(&local.x) {
-        return None;
-    }
-
-    let (line, column) = line_and_byte_column(source, index);
+    let egui_ruau::SourcePosition { line, column } = egui_ruau::position_at(output, pointer)?;
     let diagnostics = context
         .analysis
         .file_diagnostics(context.file)
@@ -516,25 +473,9 @@ fn line_and_column(source: &str, char_index: usize) -> (usize, usize) {
     (line, column)
 }
 
-/// The one-based line and the one-based byte column of the character at
-/// `char_index` of `source`. Ruau counts columns in bytes.
-fn line_and_byte_column(source: &str, char_index: usize) -> (usize, usize) {
-    let mut line = 1;
-    let mut column = 1;
-    for character in source.chars().take(char_index) {
-        if character == '\n' {
-            line += 1;
-            column = 1;
-        } else {
-            column += character.len_utf8();
-        }
-    }
-    (line, column)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{line_and_byte_column, line_and_column};
+    use super::line_and_column;
 
     #[test]
     fn positions_count_lines_and_columns_from_one() {
@@ -543,15 +484,5 @@ mod tests {
         assert_eq!(line_and_column(source, 2), (1, 3));
         assert_eq!(line_and_column(source, 3), (2, 1));
         assert_eq!(line_and_column(source, 4), (2, 2));
-    }
-
-    #[test]
-    fn byte_columns_count_the_bytes_of_wide_characters() {
-        let source = "-- é\nx = \"µ\" .. y";
-        assert_eq!(line_and_column(source, 4), (1, 5));
-        assert_eq!(line_and_byte_column(source, 4), (1, 6));
-        // `y` follows a two-byte character on the second line.
-        assert_eq!(line_and_column(source, 16), (2, 12));
-        assert_eq!(line_and_byte_column(source, 16), (2, 13));
     }
 }

@@ -13,6 +13,9 @@ use crate::theme;
 pub fn code_theme() -> CodeTheme {
     let font = theme::code_font();
     let mut code_theme = CodeTheme::dark(font.clone());
+    // Room for the gas marks on the left of the numbers, and for the line
+    // between the numbers and the text.
+    code_theme.gutter_padding = 12;
 
     for (class, color) in [
         (Class::Keyword, theme::KEYWORD),
