@@ -337,4 +337,37 @@ mod tests {
         assert!(!outcome.canvas.is_empty());
         assert!(!outcome.output.is_empty());
     }
+
+    /// The hover at the first `needle` in the entry module of the example
+    /// `slug`. The needle starts with the name to hover.
+    fn hover_at(slug: &str, needle: &str) -> Option<String> {
+        let example = super::example(slug).expect("the example exists");
+        let source = example.files[0].1;
+        let offset = source.find(needle).expect("the source holds the needle");
+        let before = &source[..offset];
+        let line = before.matches('\n').count() + 1;
+        let column = offset - before.rfind('\n').map_or(0, |newline| newline + 1) + 1;
+        analyze(&example.project()).hover("main", line, column)
+    }
+
+    #[test]
+    fn the_inference_example_shows_the_hovers_that_its_comments_name() {
+        let room = "{ depth: number, name: string, width: number }";
+        let cases = [
+            ("area(width", "area: (number, number) -> number".to_owned()),
+            (
+                "convert(value",
+                "convert: <a, b>(a, b) -> mul<a, b>".to_owned(),
+            ),
+            ("a, b)\n    return", format!("a: {room}")),
+            ("b)\n    return", format!("b: {room}")),
+            ("largest =", format!("largest: {room}")),
+            ("counter()\n", "counter: () -> () -> number".to_owned()),
+            ("feet =", "feet: number".to_owned()),
+        ];
+        for (needle, expected) in cases {
+            let hover = hover_at("inference", needle);
+            assert_eq!(hover.as_deref(), Some(expected.as_str()), "{needle:?}");
+        }
+    }
 }

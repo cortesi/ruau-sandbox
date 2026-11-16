@@ -8,6 +8,13 @@ local function area(width: number, depth: number)
     return width * depth
 end
 
+-- Hover `convert`: it has no annotations, so it is generic,
+-- `<a, b>(a, b) -> mul<a, b>`, where `mul<a, b>` is the type of
+-- `a * b`. Each call fills in `a` and `b`.
+local function convert(value, factor)
+    return value * factor
+end
+
 -- A table literal gets a record type with one field for each key.
 local rooms = {
     { name = "kitchen", width = 4, depth = 3.5 },
@@ -36,6 +43,10 @@ end
 local nextId = counter()
 
 for _, room in rooms do
-    print(`#{nextId()} {room.name}: {area(room.width, room.depth)} m2`)
+    local meters = area(room.width, room.depth)
+    -- Hover `feet`: a call with two numbers gives `number`.
+    local feet = convert(meters, 10.764)
+    local label = `#{nextId()} {room.name}`
+    print(`{label}: {meters} m2, {math.round(feet)} ft2`)
 end
 return largest.name

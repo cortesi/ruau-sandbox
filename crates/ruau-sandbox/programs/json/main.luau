@@ -5,7 +5,7 @@
 
 -- Serialize a value built from Luau tables. `json.null` stands for
 -- `null`, since a `nil` field is no field at all. Keys come out sorted.
-local text = json.serialize({
+local order = {
     id = 1042,
     customer = "Ada",
     paid = false,
@@ -14,7 +14,8 @@ local text = json.serialize({
         { sku = "pen", quantity = 3, price = 1.25 },
         { sku = "pad", quantity = 1, price = 4.5 },
     },
-})
+}
+local text = json.serialize(order)
 print(text)
 
 -- Deserialize a document. A getter takes a path, in which array
@@ -37,8 +38,8 @@ if stars then
 end
 
 -- A round trip: deserialize the text from above, and total its items.
-local order = json.deserialize(text)
-local items = json.get_array(order, { "items" }) or {}
+local copy = json.deserialize(text)
+local items = json.get_array(copy, { "items" }) or {}
 local total = 0
 for i = 1, #items do
     local quantity = json.get_number(items, { i, "quantity" }) or 0
