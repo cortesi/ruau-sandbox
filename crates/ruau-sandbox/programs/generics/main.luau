@@ -29,9 +29,8 @@ local function zip<A, B>(left: { A }, right: { B }): { Pair<A, B> }
     return out
 end
 
-local numbers = { 1, 2, 3, 4, 5, 6, 7, 8 }
 -- Hover `evens`: `{number}`. The callback gets `n: number` from `T`.
-local evens = filter(numbers, function(n)
+local evens = filter({ 1, 2, 3, 4, 5, 6, 7, 8 }, function(n)
     return n % 2 == 0
 end)
 -- Hover `names`: `{string}`, since the callback returns a string.

@@ -415,7 +415,9 @@ fn frame(frame: &TracebackFrame) -> Frame {
 }
 
 /// The diagnostic that marks a runtime error in a module of `project`: at
-/// the site that its message names, or else at its innermost frame.
+/// the site that its message names, or else at its innermost frame. The
+/// two differ when `error(message, 2)` blames the caller: the message names
+/// the call, and the innermost frame the `error` call.
 fn diagnostic_from_failure(project: &Project, failure: &RuntimeFailure) -> Diagnostic {
     let in_project = |(file, _): &(&str, usize)| project.file(file).is_some();
     let site = message_site(&failure.message)
@@ -513,6 +515,16 @@ mod tests {
     }
 
     #[test]
+    fn an_error_that_blames_its_caller_is_marked_at_the_call() {
+        let source = "local function check(n)\n    if n < 0 then\n        \
+                      error(\"negative\", 2)\n    end\nend\ncheck(-1)\n";
+        let outcome = run(&Project::single(source), RunLimits::default());
+        let failure = outcome.failure.expect("the run fails");
+        assert_eq!(failure.message, "main.luau:6: negative");
+        assert_eq!(outcome.diagnostics[0].span.line, 6);
+    }
+
+    #[test]
     fn a_run_is_bounded_by_gas_and_by_memory() {
         let limits = RunLimits {
             gas: 100_000,
@@ -537,6 +549,10 @@ mod tests {
             "{}",
             failure.message
         );
+        // The VM refuses the allocation that does not fit, so the peak
+        // stays within the budget.
+        let stats = outcome.stats.expect("the run starts");
+        assert!(stats.peak_memory_bytes <= limits.memory_bytes);
     }
 
     #[test]

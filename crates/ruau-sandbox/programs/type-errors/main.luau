@@ -23,10 +23,10 @@ local corner: Point = { x = 10 }
 -- A wrong argument count: `distance` takes two arguments.
 print(distance(origin))
 
--- An optional value without a check: `string.find` returns `nil` when
--- the pattern is absent, so `start` is a `number?`.
-local start = string.find("origin", "g")
-print(start + 1)
+-- An optional value without a check: `table.find` returns `nil` when
+-- the value is absent, so `index` is a `number?`.
+local index = table.find({ "x", "y" }, "y")
+print(index + 1)
 
 -- A wrong call of a host module: the third argument of `canvas.circle`
 -- is the radius, a number.
