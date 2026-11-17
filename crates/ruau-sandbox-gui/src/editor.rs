@@ -305,8 +305,9 @@ fn show_text(
                 ..WidgetMeta::default()
             },
         );
+        // The container is in the record only while egui shows the tooltip.
         response.clone().on_hover_ui_at_pointer(|ui| {
-            show_hover(ui, &hover);
+            eguidev::container(ui, "editor.tooltip", |ui| show_hover(ui, &hover));
         });
     }
 

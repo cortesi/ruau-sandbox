@@ -21,10 +21,9 @@ assert(
     "the Ruau title should link to the Ruau repository, got " .. title.value_text
 )
 eguidev.widget("link.repo"):expect({ role = "link", value = "https://github.com/cortesi/ruau" })
-eguidev.widget("link.docs"):expect({ role = "link", value = "https://docs.rs/ruau" })
-eguidev.widget("link.source"):expect({ role = "link", value = "https://github.com/cortesi/ruau-sandbox" })
 
-eguidev.widget("examples.current"):expect({ value = "Welcome" })
+eguidev.widget("examples.menu"):expect({ label = "Welcome" })
+eguidev.widget("examples.edited"):expect({ present = false })
 eguidev.widget("editor.tab.main"):expect({ selected = true })
 eguidev.widget("editor.tab.remove"):expect({ present = false })
 local editor = eguidev.widget("editor.source"):expect({
@@ -38,14 +37,16 @@ local check = eguidev.widget("status.check"):expect({ value = "No problems" })
 assert(check ~= nil)
 eguidev.widget("tab.output"):expect({ selected = true })
 -- The welcome example animates, and an animation starts paused under
--- automation.
-local status = eguidev.widget("output.status"):expect({ value = "Run 1 · paused" })
+-- automation: the play button resumes it.
+local status = eguidev.widget("action.play"):expect({ label = "Resume" })
 assert(status ~= nil)
+eguidev.widget("action.restart"):expect({ visible = true })
+eguidev.widget("output.status"):expect({ present = false })
 eguidev.widget("output.stale"):expect({ present = false })
 eguidev.widget("output.empty"):expect({ present = false })
 
 return {
     fixtures = example_fixtures,
     check = check.value_text,
-    status = status.value_text,
+    play = status.label,
 }

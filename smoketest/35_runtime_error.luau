@@ -2,7 +2,7 @@
 -- the editor.
 eguidev.fixture("example.runaway-loop")
 
-local status = eguidev.widget("output.status"):expect({ value = "Run 1 · failed" })
+local status = eguidev.widget("output.status"):expect({ value = "Failed" })
 assert(status ~= nil)
 local output = eguidev.widget("output.text"):expect({ value_text_contains = "error: " })
 assert(output ~= nil)

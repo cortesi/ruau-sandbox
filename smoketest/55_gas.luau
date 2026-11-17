@@ -1,5 +1,10 @@
 -- The Gas tab shows the gas of the last run, by source line, and a row shows
 -- its line in the editor.
+-- The number of the last run, which the app does not show.
+local function run_number(): number
+    return eguidev.diagnostic("sandbox.state").last_run.number
+end
+
 eguidev.fixture("example.gas-profile")
 
 local stats = eguidev.widget("output.stats"):expect({ visible = true })
@@ -54,7 +59,8 @@ local low = eguidev.widget("gas.total"):expect({ value = "100,000 of 100,000 gas
 assert(low ~= nil)
 eguidev.widget("tab.gas"):expect({ selected = true })
 eguidev.widget("tab.output"):click()
-eguidev.widget("output.status"):expect({ value = "Run 2 · failed" })
+eguidev.widget("output.status"):expect({ value = "Failed" })
+assert(run_number() == 2, "a new budget should run the program again")
 local failure = eguidev.widget("output.text"):expect({ value_text_contains = "instruction budget exhausted" })
 assert(failure ~= nil)
 
@@ -64,7 +70,8 @@ limit:set_value(3)
 eguidev.widget("gas.total"):expect({ value = spent })
 eguidev.widget("tab.gas"):expect({ selected = true })
 eguidev.widget("tab.output"):click()
-local restored = eguidev.widget("output.status"):expect({ value = "Run 3 · ok" })
+local restored = eguidev.widget("output.status"):expect({ value = "Finished" })
+assert(run_number() == 3, "a new budget should run the program again")
 assert(restored ~= nil)
 
 return {

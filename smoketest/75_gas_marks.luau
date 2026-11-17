@@ -1,5 +1,4 @@
--- The gas marks in the gutter have a legend and a tooltip, and the share
--- button copies a link.
+-- The gas marks in the gutter have a legend and a tooltip.
 eguidev.fixture("sandbox.default")
 local viewport = eguidev.root
 viewport:resize({ inner_size = { x = 1280, y = 800 } })
@@ -34,16 +33,10 @@ eguidev.widget("editor.gas_legend"):click()
 local gas_tab = eguidev.widget("tab.gas"):expect({ selected = true })
 assert(gas_tab ~= nil, "the legend should open the Gas tab")
 
--- The share button reports what it did.
-eguidev.widget("action.share"):click()
-local notice = eguidev.widget("share.notice"):expect({ value_text = "Link copied" })
-assert(notice ~= nil)
-
 -- After an edit the marks no longer match the sources, so the legend goes.
 editor:set_value("--!strict\nprint(1)\n")
 eguidev.widget("editor.gas_legend"):wait({ present = false })
 
 return {
     gas_hover = gas_hover.value_text,
-    notice = notice.value_text,
 }

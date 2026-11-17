@@ -2,7 +2,7 @@
 -- Welcome to the Ruau sandbox. Ruau is a pure Rust implementation of
 -- Luau: a strict type checker, a bytecode compiler, and a metered VM.
 --
--- Edit this script, then press Run. Hover a name to see the type that
+-- Edit this script, then press play. Hover a name to see the type that
 -- the checker inferred for it.
 
 -- A seed of the spiral: its distance from the center, its angle, and

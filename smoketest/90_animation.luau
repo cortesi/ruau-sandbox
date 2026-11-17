@@ -24,8 +24,10 @@ eguidev.widget("gas.limit"):set_value(0)
 eguidev.widget("tab.output"):click()
 
 local status = eguidev.widget("output.status")
-local paused = status:expect({ value_text_contains = "paused" })
+local play = eguidev.widget("action.play")
+local paused = play:expect({ label = "Resume" })
 assert(paused ~= nil, "an animation should start paused under automation")
+eguidev.widget("animation.step"):expect({ enabled = true })
 local output = eguidev.widget("output.text"):expect({ value_text = "started" })
 assert(output ~= nil)
 
@@ -47,12 +49,17 @@ local filled = meter.value
 assert(type(filled) == "number" and filled > 0 and filled < 1, "two frames fill part of the meter")
 
 -- Playing spends the budget, and the animation then waits for more gas.
-eguidev.widget("animation.toggle"):click()
-local spent = status:wait({ value_text_contains = "out of gas" }, { timeout_ms = 30000 })
+play:click()
+play:expect({ label = "Pause" })
+eguidev.widget("animation.step"):expect({ enabled = false })
+local spent = status:wait({ value = "Out of gas" }, { timeout_ms = 30000 })
 assert(spent ~= nil, "the animation should stop when its budget is spent")
 local at_limit = eguidev.widget("output.gas_meter"):expect({ value = 1 })
 assert(at_limit ~= nil, "a spent budget fills the meter")
-eguidev.widget("animation.toggle"):wait({ present = false })
+-- The controls of the animation stay in place, but take no input until the
+-- run has gas again.
+play:expect({ enabled = false })
+eguidev.widget("animation.step"):expect({ enabled = false })
 
 -- More gas plays it on. Under automation it waits for a step.
 eguidev.widget("animation.add_gas"):click()
@@ -62,7 +69,7 @@ local half = eguidev.widget("output.gas_meter"):state()
 assert(half ~= nil)
 assert(half.value == 0.5, "the spent gas is half of the new budget")
 eguidev.widget("animation.step"):click()
-local resumed = status:expect({ value_text_contains = "paused" })
+local resumed = play:expect({ label = "Resume" })
 assert(resumed ~= nil)
 
 -- A failing frame ends the animation.
@@ -72,9 +79,11 @@ eguidev.widget("editor.source"):set_value(table.concat({
     "    error(\"boom\")",
     "end)",
 }, "\n"))
-eguidev.widget("action.run"):click()
+-- After an edit, the play button runs the edited program.
+play:expect({ label = "Run" })
+play:click()
 eguidev.widget("animation.step"):click()
-local failed = status:expect({ value_text_contains = "failed" })
+local failed = status:expect({ value = "Failed" })
 assert(failed ~= nil)
 local message = eguidev.widget("output.text"):expect({ value_text_contains = "main.luau:3: boom" })
 assert(message ~= nil)

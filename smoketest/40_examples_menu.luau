@@ -45,9 +45,9 @@ last:expect({ visible = false })
 last:scroll_into_view()
 last:click()
 first:expect({ present = false })
-local current = eguidev.widget("examples.current"):expect({ value = "Determinism" })
+local current = eguidev.widget("examples.menu"):expect({ label = "Determinism" })
 assert(current ~= nil)
-eguidev.widget("output.status"):expect({ value = "Run 1 · ok" })
+eguidev.widget("output.status"):expect({ value = "Finished" })
 eguidev.widget("status.check"):expect({ value = "No problems" })
 
 -- An example with check errors opens on its problems; the menu marks the
@@ -60,7 +60,7 @@ local type_errors = eguidev.widget("examples.item.type-errors")
 type_errors:scroll_into_view()
 type_errors:click()
 first:expect({ present = false })
-eguidev.widget("examples.current"):expect({ value = "Type errors" })
+eguidev.widget("examples.menu"):expect({ label = "Type errors" })
 eguidev.widget("tab.problems"):expect({ selected = true })
 local check = eguidev.widget("status.check"):expect({ value = "6 errors" })
 assert(check ~= nil)
@@ -68,6 +68,6 @@ assert(check ~= nil)
 return {
     items = #items,
     menu_height = popup.rect.max.y - popup.rect.min.y,
-    chosen = current.value_text,
+    chosen = current.label,
     type_errors = check.value_text,
 }

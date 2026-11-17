@@ -24,7 +24,7 @@ egui frontend for the Ruau sandbox.
 - Binaries: ruau-sandbox-gui, ruau-sandbox-web
 - Workspace dependencies: ruau-sandbox
 - Workspace dependents: none
-- Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::Playback, crate::state::RunRecord, crate::state::Tab
+- Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::Play, crate::state::Playback, crate::state::RunRecord, crate::state::Tab
 - Items: 26
 - Exposes: anyhow, eframe, eguidev, ruau-sandbox
 

@@ -26,6 +26,10 @@ pub const PANEL: Color32 = Color32::from_rgb(0x18, 0x1c, 0x24);
 pub const HEADER: Color32 = Color32::from_rgb(0x1f, 0x24, 0x2e);
 /// Background of a hovered control.
 pub const HOVER: Color32 = Color32::from_rgb(0x29, 0x31, 0x3d);
+/// Background of a hovered control that holds a value, such as a picker.
+pub const CONTROL_HOVER: Color32 = Color32::from_rgb(0x34, 0x3d, 0x4b);
+/// Border of a control that holds a value.
+pub const CONTROL_BORDER: Color32 = Color32::from_rgb(0x3f, 0x4a, 0x5b);
 /// Background of the editor and of code listings.
 pub const EDITOR_BG: Color32 = Color32::from_rgb(0x0c, 0x0e, 0x14);
 /// Line numbers.

@@ -13,9 +13,10 @@ editor:type_text(typed, { clear = true })
 editor:expect({ value = typed, focused = true })
 eguidev.widget("status.check"):expect({ value = "No problems" })
 eguidev.widget("status.cursor"):expect({ value = "Ln 5, Col 29" })
-eguidev.widget("examples.current"):expect({ value = "Welcome (edited)" })
+eguidev.widget("examples.menu"):expect({ label = "Welcome" })
+eguidev.widget("examples.edited"):expect({ visible = true })
 
-eguidev.widget("action.run"):click()
+eguidev.widget("action.play"):click()
 local output = eguidev.widget("output.text"):expect({ value = "typed = 8" })
 assert(output ~= nil)
 

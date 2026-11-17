@@ -6,14 +6,11 @@
 // Binaries: ruau-sandbox-gui, ruau-sandbox-web
 // Workspace dependencies: ruau-sandbox
 // Workspace dependents: none
-// Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::Playback, crate::state::RunRecord, crate::state::Tab
+// Unnameable: crate::state::GasMarks, crate::state::Jump, crate::state::Play, crate::state::Playback, crate::state::RunRecord, crate::state::Tab
 
 //! egui frontend for the Ruau sandbox.
 
-use std::{
-    fmt::Debug,
-    time::{Duration, Instant},
-};
+use std::{fmt::Debug, time::Duration};
 
 use eframe::{CreationContext, epi::App};
 use eguidev::ScrollAreaState;
@@ -55,8 +52,6 @@ pub struct AppState {
     pub api_module: usize,
     /// The part of the width of the workspace that the editor pane takes.
     pub split_ratio: f32,
-    /// What the last use of the share button did, and when.
-    pub share_notice: Option<(Instant, &'static str)>,
     /// The animation of the last run, when its script started one.
     pub playback: Option<crate::state::Playback>,
     /// Whether an animation plays from its start.
@@ -101,11 +96,6 @@ impl AppState {
     /// Shows `line` of the module named `file` in the editor.
     pub fn jump_to(&mut self, file: &str, line: usize);
 
-    /// The address of a link that opens this project in the sandbox at
-    /// `base`, or `None` when the sources are too long for a link.
-    #[must_use]
-    pub fn link(&self, base: &str) -> Option<String>;
-
     /// The bytecode listing of the active module at the selected
     /// optimization level, or the error of its compilation.
     pub fn listing(&mut self) -> &Result<String, Diagnostic>;
@@ -117,6 +107,14 @@ impl AppState {
     /// Whether a source changed after the last run.
     #[must_use]
     pub fn modified_since_run(&self) -> bool;
+
+    /// Does what the play button does: runs the project, or pauses or
+    /// resumes its animation.
+    pub fn play(&mut self);
+
+    /// What the play button does now.
+    #[must_use]
+    pub fn play_action(&self) -> crate::state::Play;
 
     /// Removes the module at `index`. The entry module stays.
     pub fn remove_file(&mut self, index: usize);
@@ -140,12 +138,12 @@ impl AppState {
     /// user adds gas, and a frame that fails ends it.
     pub fn step_frame(&mut self, delta: f64);
 
-    /// Advances a playing animation by one frame, `delta` seconds after the
-    /// frame before. Returns whether the animation plays on.
-    pub fn tick(&mut self, delta: f64) -> bool;
-
-    /// Plays or pauses the animation.
-    pub fn toggle_playing(&mut self);
+    /// Advances a playing animation by one frame when a frame is due at
+    /// `now`, the time of the app in seconds. An animation plays at most
+    /// [`FRAME_RATE`] frames each second however often the app repaints:
+    /// each frame spends gas. Returns the seconds until the next frame is
+    /// due, or `None` when the animation does not play on.
+    pub fn tick(&mut self, now: f64) -> Option<f64>;
 
     /// A state that holds one module with `source`.
     #[must_use]

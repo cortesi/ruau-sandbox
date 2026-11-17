@@ -4,7 +4,7 @@ use egui::{RichText, Sense, Ui};
 use eguidev::DevUiExt;
 use ruau_sandbox::Severity;
 
-use crate::{state::AppState, theme, topbar::RUN_SHORTCUT, widgets};
+use crate::{panels::RUN_SHORTCUT, state::AppState, theme, widgets};
 
 /// Height of the status bar.
 pub const HEIGHT: f32 = 22.0;

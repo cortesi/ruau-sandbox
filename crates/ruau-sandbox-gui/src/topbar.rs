@@ -1,35 +1,40 @@
-//! The top bar: the title, the examples menu, the links, and the run button.
-
-use std::time::Duration;
+//! The top bar: the title, the examples menu, and a link to the repository.
 
 use egui::{
-    FontFamily, FontId, Key, KeyboardShortcut, Modifiers, RichText, TextFormat, Ui, text::LayoutJob,
+    FontFamily, FontId, Galley, RichText, Stroke, TextFormat, Ui, containers::menu::MenuButton,
+    special_emojis, text::LayoutJob,
 };
-use eguidev::DevUiExt;
+use eguidev::{
+    DevUiExt, WidgetMeta, WidgetRole, WidgetRoleMeta, WidgetValue, capture_layout, track_response,
+};
 use ruau_sandbox::{EXAMPLES, Example};
-use web_time::Instant;
 
-use crate::{share, state::AppState, theme, widgets};
-
-/// Keyboard shortcut that runs the project.
-pub const RUN_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Enter);
+use crate::{state::AppState, theme, widgets};
 
 /// The repository of Ruau.
 const RUAU_REPO_URL: &str = "https://github.com/cortesi/ruau";
 
-/// The API documentation of Ruau.
-const RUAU_DOCS_URL: &str = "https://docs.rs/ruau";
-
-/// The repository of the sandbox.
-const SANDBOX_REPO_URL: &str = "https://github.com/cortesi/ruau-sandbox";
+/// Height of the top bar: the height of a button.
+const TOOLBAR_HEIGHT: f32 = 27.0;
 
 /// Width of the examples menu.
 const MENU_WIDTH: f32 = 340.0;
 
+/// Width of an item of the examples menu: the scroll bar takes the rest.
+const ITEM_WIDTH: f32 = MENU_WIDTH - 10.0;
+
+/// Space between the left edge of a menu item and its text.
+const ITEM_INDENT: i8 = 12;
+
 /// Shows the top bar.
 pub fn show(ui: &mut Ui, state: &mut AppState) {
     eguidev::container(ui, "app.toolbar", |ui| {
-        ui.horizontal(|ui| {
+        // The row takes the height of its tallest control from the start: a
+        // horizontal layout centers each item on the height of the row when
+        // the item is added.
+        let row = egui::vec2(ui.available_width(), TOOLBAR_HEIGHT);
+        let layout = egui::Layout::left_to_right(egui::Align::Center);
+        ui.allocate_ui_with_layout(row, layout, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 5.0;
                 ui.dev_hyperlink_to(
@@ -40,51 +45,106 @@ pub fn show(ui: &mut Ui, state: &mut AppState) {
                 .on_hover_text("Ruau: a pure Rust implementation of Luau");
                 ui.heading(RichText::new("Sandbox").color(theme::TEXT));
             });
-            ui.add_space(10.0);
-            // The arrow is painted, so that it is centered on the text: the
-            // arrow glyphs of the fonts sit above the middle of the line.
-            // The spaces after the text keep room for it.
-            let menu =
-                ui.dev_menu_button("examples.menu", "Examples\u{a0}\u{a0}\u{a0}\u{a0}", |ui| {
-                    show_examples_menu(ui, state);
-                });
-            let button = menu.response.rect;
-            paint_menu_arrow(ui, egui::pos2(button.right() - 15.0, button.center().y));
-            if let Some(example) = state.example {
-                let title = if state.modified {
-                    format!("{} (edited)", example.title)
-                } else {
-                    example.title.to_owned()
-                };
-                ui.dev_label("examples.current", RichText::new(title).color(theme::MUTED))
-                    .on_hover_text(example.summary);
-            }
+            ui.add_space(14.0);
+            show_caption(ui, "EXAMPLE");
+            ui.scope(|ui| {
+                // The picker is a control that holds a value: a lighter fill
+                // and a border set it apart from the plain buttons.
+                let widgets = &mut ui.visuals_mut().widgets;
+                widgets.inactive.weak_bg_fill = theme::HOVER;
+                widgets.inactive.bg_stroke = Stroke::new(1.0, theme::CONTROL_BORDER);
+                for visuals in [&mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
+                    visuals.weak_bg_fill = theme::CONTROL_HOVER;
+                    visuals.bg_stroke = Stroke::new(1.0, theme::CONTROL_BORDER);
+                }
+                show_example_picker(ui, state);
+            });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let hint = format!(
-                    "Run the program ({})",
-                    ui.ctx().format_shortcut(&RUN_SHORTCUT)
-                );
-                let run =
-                    egui::Button::new(RichText::new("▶  Run").strong().color(theme::ON_ACCENT))
-                        .fill(theme::ACCENT);
-                if widgets::styled_button(ui, "action.run", "Run", None, run)
-                    .on_hover_text(hint)
-                    .clicked()
-                {
-                    state.run();
-                }
-                ui.add_space(6.0);
-                show_share(ui, state);
-                ui.dev_hyperlink_to("link.source", "Source", SANDBOX_REPO_URL)
-                    .on_hover_text("The source of this sandbox");
-                ui.dev_hyperlink_to("link.docs", "Docs", RUAU_DOCS_URL)
-                    .on_hover_text("The API documentation of Ruau");
-                ui.dev_hyperlink_to("link.repo", "GitHub", RUAU_REPO_URL)
-                    .on_hover_text("The repository of Ruau");
+                widgets::icon_link(
+                    ui,
+                    "link.repo",
+                    "GitHub",
+                    special_emojis::GITHUB,
+                    RUAU_REPO_URL,
+                )
+                .on_hover_text("Ruau on GitHub");
             });
         });
     });
+}
+
+/// Shows a small caption that shares its baseline with the text of the
+/// buttons of the row. Centered on the row, the smaller text would sit
+/// higher than the text of a button.
+fn show_caption(ui: &mut Ui, text: &str) {
+    let painter = ui.painter();
+    let caption = painter.layout_no_wrap(text.to_owned(), FontId::proportional(11.0), theme::FAINT);
+    let button_font = egui::TextStyle::Button.resolve(ui.style());
+    let button_text = painter.layout_no_wrap("W".to_owned(), button_font, theme::TEXT);
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(caption.size().x, TOOLBAR_HEIGHT),
+        egui::Sense::hover(),
+    );
+    // A button centers its text on the row.
+    let baseline = rect.center().y - button_text.size().y / 2.0 + baseline_offset(&button_text);
+    let top = baseline - baseline_offset(&caption);
+    ui.painter()
+        .galley(egui::pos2(rect.left(), top), caption, theme::FAINT);
+}
+
+/// The distance from the top of `galley` to the baseline of its first row.
+fn baseline_offset(galley: &Galley) -> f32 {
+    galley
+        .rows
+        .first()
+        .and_then(|row| row.glyphs.first().map(|glyph| row.pos.y + glyph.pos.y))
+        .unwrap_or_else(|| galley.size().y)
+}
+
+/// Shows the title of the current example as a button that opens the
+/// examples menu, and marks a project that differs from its example.
+fn show_example_picker(ui: &mut Ui, state: &mut AppState) {
+    let example = state.example;
+    let title = example.map_or("Untitled", |example| example.title);
+    // The arrow is painted, so that it is centered on the text: the arrow
+    // glyphs of the fonts sit above the middle of the line. The spaces after
+    // the text keep room for it.
+    let button = egui::Button::new(
+        RichText::new(format!("{title}\u{a0}\u{a0}\u{a0}\u{a0}"))
+            .strong()
+            .color(theme::TEXT),
+    );
+    let (response, menu) = MenuButton::from_button(button).ui(ui, |ui| {
+        eguidev::container(ui, "examples.menu.menu", |ui| {
+            show_examples_menu(ui, state);
+        });
+    });
+    let rect = response.rect;
+    paint_menu_arrow(ui, egui::pos2(rect.right() - 15.0, rect.center().y));
+    track_response(
+        "examples.menu",
+        &response,
+        WidgetMeta {
+            role: WidgetRoleMeta::Plain(WidgetRole::MenuButton),
+            label: Some(title.to_owned()),
+            value: Some(WidgetValue::Bool(menu.is_some())),
+            layout: Some(capture_layout(ui, &response)),
+            visible: ui.is_visible() && ui.is_rect_visible(rect),
+            ..WidgetMeta::default()
+        },
+    );
+    let hint = example.map_or("Choose an example", |example| example.summary);
+    response
+        .on_hover_text(hint)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if example.is_some() && state.modified {
+        ui.dev_label(
+            "examples.edited",
+            RichText::new("edited").color(theme::FAINT).small(),
+        )
+        .on_hover_text("Changed since the example loaded");
+    }
 }
 
 /// Paints a small arrow that points down, centered on `center`.
@@ -96,66 +156,9 @@ fn paint_menu_arrow(ui: &Ui, center: egui::Pos2) {
             egui::pos2(center.x + half_width, center.y - half_height),
             egui::pos2(center.x, center.y + half_height),
         ],
-        theme::MUTED,
-        egui::Stroke::NONE,
+        theme::TEXT,
+        Stroke::NONE,
     ));
-}
-
-/// How long the notice of the share button stays.
-const SHARE_NOTICE: Duration = Duration::from_secs(3);
-
-/// Shows the share button, which copies a link to the project, and the
-/// notice of its last use.
-fn show_share(ui: &mut Ui, state: &mut AppState) {
-    if ui
-        .dev_button("action.share", "Share")
-        .on_hover_text("Copy a link that opens this project in the sandbox")
-        .clicked()
-    {
-        let notice = match state.link(&share_base(ui)) {
-            Some(link) => {
-                ui.ctx().copy_text(link);
-                "Link copied"
-            }
-            None => "Too long for a link",
-        };
-        state.share_notice = Some((Instant::now(), notice));
-    }
-    if let Some((since, notice)) = state.share_notice {
-        let age = since.elapsed();
-        if age < SHARE_NOTICE {
-            ui.dev_label(
-                "share.notice",
-                RichText::new(notice).color(theme::MUTED).small(),
-            );
-            ui.ctx().request_repaint_after(SHARE_NOTICE - age);
-        } else {
-            state.share_notice = None;
-        }
-    }
-}
-
-/// The address of the sandbox that a link opens: the page itself in a
-/// browser, and the hosted sandbox in the native app.
-#[cfg(target_arch = "wasm32")]
-fn share_base(_ui: &Ui) -> String {
-    web_sys::window()
-        .and_then(|window| {
-            let location = window.location();
-            Some(format!(
-                "{}{}",
-                location.origin().ok()?,
-                location.pathname().ok()?
-            ))
-        })
-        .unwrap_or_else(|| share::HOSTED_URL.to_owned())
-}
-
-/// The address of the sandbox that a link opens: the page itself in a
-/// browser, and the hosted sandbox in the native app.
-#[cfg(not(target_arch = "wasm32"))]
-fn share_base(_ui: &Ui) -> String {
-    share::HOSTED_URL.to_owned()
 }
 
 /// Shows the examples, under the heading of each group.
@@ -189,12 +192,7 @@ fn show_examples_menu(ui: &mut Ui, state: &mut AppState) {
                             .strong(),
                     );
                 }
-                let selected = current == Some(example.slug);
-                let button = egui::Button::new(example_text(example, selected))
-                    .frame(false)
-                    .min_size(egui::vec2(MENU_WIDTH, 0.0));
-                let id = format!("examples.item.{}", example.slug);
-                if widgets::styled_button(ui, id, example.title, Some(selected), button).clicked() {
+                if show_example_item(ui, example, current == Some(example.slug)) {
                     load = Some(example);
                 }
             }
@@ -206,10 +204,55 @@ fn show_examples_menu(ui: &mut Ui, state: &mut AppState) {
     }
 }
 
+/// Shows one example of the menu, marked when it is `selected`. Returns
+/// whether the user clicked it.
+fn show_example_item(ui: &mut Ui, example: &'static Example, selected: bool) -> bool {
+    // The background goes behind the text, so it takes its place in the
+    // painter before the text does.
+    let background = ui.painter().add(egui::Shape::Noop);
+    let width = ITEM_WIDTH - f32::from(ITEM_INDENT);
+    let button = egui::Button::new(example_text(example, selected))
+        .frame(false)
+        .min_size(egui::vec2(width, 0.0));
+    let id = format!("examples.item.{}", example.slug);
+    // A frame indents the item, and keeps the layout of the menu, which
+    // aligns the text of the button to the left.
+    let row = egui::Frame::new()
+        .inner_margin(egui::Margin {
+            left: ITEM_INDENT,
+            ..egui::Margin::ZERO
+        })
+        .show(ui, |ui| {
+            // The button wraps its text at the width of `ui`.
+            ui.set_max_width(width);
+            widgets::styled_button(ui, id, example.title, Some(selected), button)
+        });
+    let response = row.inner;
+    let rect = row.response.rect.expand2(egui::vec2(0.0, 3.0));
+    let shape = if selected {
+        // A bar of the accent color marks the open example.
+        let bar = egui::Rect::from_min_size(
+            rect.min + egui::vec2(0.0, 5.0),
+            egui::vec2(3.0, rect.height() - 10.0),
+        );
+        egui::Shape::Vec(vec![
+            egui::Shape::rect_filled(rect, 5, theme::ACCENT.gamma_multiply(0.1)),
+            egui::Shape::rect_filled(bar, 1, theme::ACCENT),
+        ])
+    } else if response.hovered() {
+        egui::Shape::rect_filled(rect, 5, theme::HOVER)
+    } else {
+        egui::Shape::Noop
+    };
+    ui.painter().set(background, shape);
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+}
+
 /// The title of an example above its summary.
 fn example_text(example: &Example, selected: bool) -> LayoutJob {
     let mut job = LayoutJob::default();
-    job.wrap.max_width = MENU_WIDTH - 16.0;
     job.append(
         example.title,
         0.0,

@@ -1,8 +1,11 @@
 //! egui frontend for the Ruau sandbox.
 
-use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))]
 use std::{fs, path::PathBuf};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 use anyhow::Context;
@@ -31,9 +34,6 @@ pub use state::AppState;
 
 /// Native window title.
 pub const APP_TITLE: &str = "Ruau Sandbox";
-
-/// Longest time that one frame of an animation covers, in seconds.
-const MAX_FRAME_SECONDS: f64 = 0.1;
 
 /// The command line of the native app.
 #[cfg(not(target_arch = "wasm32"))]
@@ -215,15 +215,11 @@ impl eframe::App for SandboxApp {
             .show(ui, |ui| {
                 let state = Arc::clone(&self.state);
                 let mut state = state.lock().expect("app state lock");
-                if ctx.input_mut(|input| input.consume_shortcut(&topbar::RUN_SHORTCUT)) {
+                if ctx.input_mut(|input| input.consume_shortcut(&panels::RUN_SHORTCUT)) {
                     state.run();
                 }
-                // A playing animation runs one frame for each repaint. A
-                // long gap between repaints, such as a hidden window, counts
-                // as a short one.
-                let delta = f64::from(ctx.input(|input| input.stable_dt)).min(MAX_FRAME_SECONDS);
-                if state.tick(delta) {
-                    ctx.request_repaint();
+                if let Some(wait) = state.tick(ctx.input(|input| input.time)) {
+                    ctx.request_repaint_after(Duration::from_secs_f64(wait));
                 }
                 topbar::show(ui, &mut state);
                 ui.add_space(4.0);
@@ -297,7 +293,7 @@ mod tests {
     use super::AppState;
     #[cfg(not(target_arch = "wasm32"))]
     use super::NativeArgs;
-    use crate::state::Tab;
+    use crate::state::{Play, Tab};
 
     #[test]
     fn app_state_checks_its_source_and_does_not_run_it() {
@@ -326,6 +322,68 @@ mod tests {
         assert!(record.outcome.is_ok(), "{:?}", record.outcome.diagnostics);
         assert_eq!(state.tab, Tab::Output);
         assert!(!state.modified_since_run());
+    }
+
+    #[test]
+    fn play_runs_the_program_then_pauses_and_resumes_its_animation() {
+        let animated = "--!strict\ncanvas.animate(function(time: number, delta: number) end)";
+        let mut state = AppState::with_source(animated.to_string());
+        assert_eq!(state.play_action(), Play::Run);
+
+        state.play();
+        assert_eq!(state.run_count, 1);
+        assert_eq!(state.play_action(), Play::Pause);
+        state.play();
+        assert_eq!(state.play_action(), Play::Resume);
+        state.play();
+        assert_eq!(state.play_action(), Play::Pause);
+        assert_eq!(state.run_count, 1, "pause and resume do not run again");
+
+        // An edit pauses the animation, and play runs the edited sources.
+        state.project.files[0].source = format!("{animated}\nprint(1)");
+        state.source_changed();
+        assert_eq!(state.play_action(), Play::Run);
+        state.play();
+        assert_eq!(state.run_count, 2);
+        assert_eq!(state.play_action(), Play::Pause);
+    }
+
+    /// The frames that an animation plays when the app repaints `rate`
+    /// times each second for ten seconds, each repaint up to `jitter`
+    /// seconds early or late.
+    fn frames_in_ten_seconds(rate: u32, jitter: f64) -> u64 {
+        let animated = "--!strict\ncanvas.animate(function(time: number, delta: number) end)";
+        let mut state = AppState::with_source(animated.to_string());
+        state.play();
+        for repaint in 0..rate * 10 {
+            let offset = if repaint % 2 == 0 { jitter } else { -jitter };
+            state.tick(1.0 + f64::from(repaint) / f64::from(rate) + offset);
+        }
+        state.playback.as_ref().expect("the run animates").frames
+    }
+
+    #[test]
+    fn an_animation_plays_at_most_sixty_frames_each_second() {
+        // The frame due at the end of the ten seconds can come with the last
+        // repaint.
+        let sixty_each_second = 600..=601;
+        assert!(sixty_each_second.contains(&frames_in_ten_seconds(900, 0.0)));
+        assert!(sixty_each_second.contains(&frames_in_ten_seconds(120, 0.0)));
+        assert_eq!(frames_in_ten_seconds(30, 0.0), 300);
+        // A display at 60 Hz plays a frame at each repaint, though its
+        // repaints come a little early or late.
+        assert_eq!(frames_in_ten_seconds(60, 0.0), 600);
+        assert_eq!(frames_in_ten_seconds(60, 0.001), 600);
+        assert!(sixty_each_second.contains(&frames_in_ten_seconds(120, 0.001)));
+    }
+
+    #[test]
+    fn play_runs_a_program_without_an_animation_each_time() {
+        let mut state = AppState::with_source("print(1)".to_string());
+        state.play();
+        assert_eq!(state.play_action(), Play::Run);
+        state.play();
+        assert_eq!(state.run_count, 2);
     }
 
     #[test]

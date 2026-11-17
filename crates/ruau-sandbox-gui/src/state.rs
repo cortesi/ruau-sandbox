@@ -121,6 +121,10 @@ pub struct Playback {
     pub playing: bool,
     /// Whether the run spent its gas. The animation waits for more.
     pub out_of_gas: bool,
+    /// The time of the app at the last frame that played, and the time at
+    /// which the next frame is due, in seconds. `None` when the animation has
+    /// not played since it started or paused.
+    schedule: Option<(f64, f64)>,
 }
 
 /// Adds the gas of `frame` to `profile`, and keeps `profile` sorted with the
@@ -160,6 +164,33 @@ struct Listing {
     result: Result<String, Diagnostic>,
 }
 
+/// Most frames that an animation plays each second.
+pub const FRAME_RATE: f64 = 60.0;
+
+/// Seconds between two frames of an animation that plays at its full rate.
+pub const FRAME_SECONDS: f64 = 1.0 / FRAME_RATE;
+
+/// Seconds by which a frame can come early and still play: the repaints of a
+/// display at the frame rate do not come at exact intervals. Frames are due
+/// on a fixed grid, so an early frame does not raise the rate.
+const FRAME_SLACK: f64 = FRAME_SECONDS / 4.0;
+
+/// Longest time that one frame of an animation covers, in seconds.
+const MAX_FRAME_SECONDS: f64 = 0.1;
+
+/// What the play button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Play {
+    /// Runs the project from its start.
+    Run,
+    /// Pauses the animation.
+    Pause,
+    /// Plays the paused animation on.
+    Resume,
+    /// Nothing: the animation spent the gas of its run.
+    Spent,
+}
+
 /// Mutable app state shared with eguidev fixtures.
 #[derive(Debug)]
 pub struct AppState {
@@ -193,8 +224,6 @@ pub struct AppState {
     pub api_module: usize,
     /// The part of the width of the workspace that the editor pane takes.
     pub split_ratio: f32,
-    /// What the last use of the share button did, and when.
-    pub share_notice: Option<(Instant, &'static str)>,
     /// The animation of the last run, when its script started one.
     pub playback: Option<Playback>,
     /// Whether an animation plays from its start.
@@ -238,7 +267,6 @@ impl AppState {
             cursor: None,
             api_module: 0,
             split_ratio: DEFAULT_SPLIT_RATIO,
-            share_notice: None,
             playback: None,
             autoplay: true,
             editor_scroll: ScrollAreaState::default(),
@@ -271,15 +299,6 @@ impl AppState {
             }
             None => Self::default(),
         }
-    }
-
-    /// The address of a link that opens this project in the sandbox at
-    /// `base`, or `None` when the sources are too long for a link.
-    #[must_use]
-    pub fn link(&self, base: &str) -> Option<String> {
-        let example = self.example.filter(|_| !self.modified);
-        let fragment = share::fragment(&self.project, example)?;
-        Some(format!("{base}{fragment}"))
     }
 
     /// A state that holds `example`, after its first run.
@@ -338,20 +357,37 @@ impl AppState {
         }
     }
 
-    /// Advances a playing animation by one frame, `delta` seconds after the
-    /// frame before. Returns whether the animation plays on.
-    pub fn tick(&mut self, delta: f64) -> bool {
-        if !self
-            .playback
-            .as_ref()
-            .is_some_and(|playback| playback.playing)
-        {
-            return false;
+    /// Advances a playing animation by one frame when a frame is due at
+    /// `now`, the time of the app in seconds. An animation plays at most
+    /// [`FRAME_RATE`] frames each second however often the app repaints:
+    /// each frame spends gas. Returns the seconds until the next frame is
+    /// due, or `None` when the animation does not play on.
+    pub fn tick(&mut self, now: f64) -> Option<f64> {
+        let playback = self.playback.as_mut()?;
+        if !playback.playing {
+            playback.schedule = None;
+            return None;
         }
-        self.step_frame(delta);
+        let (last, due) = playback.schedule.unwrap_or((now - FRAME_SECONDS, now));
+        if now + FRAME_SLACK < due {
+            return Some(due - now);
+        }
+        // Each frame is due one frame after the frame before was due, so
+        // that a repaint that comes early does not raise the rate. After a
+        // long gap, the next frame is due one frame from now.
+        let next = if now - due > FRAME_SECONDS {
+            now + FRAME_SECONDS
+        } else {
+            due + FRAME_SECONDS
+        };
+        playback.schedule = Some((now, next));
+        // A long gap between frames, such as a stalled window, counts as a
+        // short one.
+        self.step_frame((now - last).min(MAX_FRAME_SECONDS));
         self.playback
             .as_ref()
             .is_some_and(|playback| playback.playing)
+            .then_some(FRAME_SECONDS)
     }
 
     /// Runs one frame of the animation from the gas that the run has left.
@@ -395,12 +431,36 @@ impl AppState {
         }
     }
 
-    /// Plays or pauses the animation.
-    pub fn toggle_playing(&mut self) {
-        if let Some(playback) = &mut self.playback
-            && !playback.out_of_gas
-        {
-            playback.playing = !playback.playing;
+    /// What the play button does now.
+    #[must_use]
+    pub fn play_action(&self) -> Play {
+        match &self.playback {
+            // An edit pauses the animation: it runs the sources of the last
+            // run, and the play button runs the edited sources.
+            Some(playback) if !self.modified_since_run() => {
+                if playback.out_of_gas {
+                    Play::Spent
+                } else if playback.playing {
+                    Play::Pause
+                } else {
+                    Play::Resume
+                }
+            }
+            _ => Play::Run,
+        }
+    }
+
+    /// Does what the play button does: runs the project, or pauses or
+    /// resumes its animation.
+    pub fn play(&mut self) {
+        match self.play_action() {
+            Play::Run => self.run(),
+            Play::Pause | Play::Resume => {
+                if let Some(playback) = &mut self.playback {
+                    playback.playing = !playback.playing;
+                }
+            }
+            Play::Spent => {}
         }
     }
 
@@ -439,6 +499,7 @@ impl AppState {
             frames: 0,
             playing: self.autoplay,
             out_of_gas: false,
+            schedule: None,
         });
         self.run_count += 1;
         self.run_revision = Some(self.revision);

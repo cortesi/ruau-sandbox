@@ -1,5 +1,10 @@
 -- Cmd/Ctrl+Enter runs the program, from the editor and from elsewhere, and does
 -- not change the source.
+-- The number of the last run, which the app does not show.
+local function run_number(): number
+    return eguidev.diagnostic("sandbox.state").last_run.number
+end
+
 eguidev.fixture("sandbox.default")
 local vp = eguidev.root
 
@@ -11,20 +16,20 @@ assert(before ~= nil)
 editor:click()
 editor:expect({ focused = true })
 vp:key("cmd-enter")
-local from_editor = eguidev.widget("output.status"):expect({ value = "Run 2 · paused" })
-assert(from_editor ~= nil)
+local from_editor = run_number()
+assert(from_editor == 2, "the shortcut should run the program")
 editor:expect({ value = before.value_text })
 
 -- Without the keyboard focus.
 vp:dismiss_popups()
 editor:expect({ focused = false })
 vp:key("cmd-enter")
-local unfocused = eguidev.widget("output.status"):expect({ value = "Run 3 · paused" })
-assert(unfocused ~= nil)
+local unfocused = run_number()
+assert(unfocused == 3, "the shortcut should run the program")
 eguidev.widget("output.text"):expect({ value = "drew 700 seeds\nreturn 700" })
 editor:expect({ value = before.value_text })
 
 return {
-    from_editor = from_editor.value_text,
-    unfocused = unfocused.value_text,
+    from_editor = from_editor,
+    unfocused = unfocused,
 }

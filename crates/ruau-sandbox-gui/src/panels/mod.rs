@@ -16,6 +16,8 @@ mod gas;
 mod output;
 mod problems;
 
+pub use output::RUN_SHORTCUT;
+
 /// Shows the results pane.
 pub fn show(ui: &mut Ui, state: &mut AppState) {
     ui.vertical(|ui| {

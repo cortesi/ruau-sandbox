@@ -1,11 +1,9 @@
 //! Links that open the sandbox with a project: `#example=<slug>` for an
-//! example, and `#code=<data>` for the sources of a project.
+//! example, and `#code=<data>` for the sources of a project. The sandbox
+//! opens such links; it no longer makes them.
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ruau_sandbox::{Example, Project, SourceFile, example};
-
-/// Address of the hosted sandbox, which a link from the native app opens.
-pub const HOSTED_URL: &str = "https://cortesi.github.io/ruau-sandbox/";
 
 /// Largest number of bytes of sources that a link holds. A longer address
 /// does not survive each browser and each chat program.
@@ -18,32 +16,6 @@ pub enum Shared {
     Example(&'static Example),
     /// The modules of a project.
     Project(Project),
-}
-
-/// The fragment of a link to `project`, with its leading `#`. `example` is
-/// the example that the project is, when it is unchanged.
-///
-/// Returns `None` when the sources are too long for a link.
-#[must_use]
-pub fn fragment(project: &Project, example: Option<&Example>) -> Option<String> {
-    if let Some(example) = example {
-        return Some(format!("#example={}", example.slug));
-    }
-    let bytes = project
-        .files
-        .iter()
-        .map(|file| file.source.len())
-        .sum::<usize>();
-    if bytes > MAX_SOURCE_BYTES {
-        return None;
-    }
-    let files = project
-        .files
-        .iter()
-        .map(|file| (file.name.as_str(), file.source.as_str()))
-        .collect::<Vec<_>>();
-    let json = serde_json::to_vec(&files).ok()?;
-    Some(format!("#code={}", URL_SAFE_NO_PAD.encode(json)))
 }
 
 /// Reads the fragment of a link, with or without its leading `#`.
@@ -81,9 +53,35 @@ fn is_module_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use ruau_sandbox::{EXAMPLES, Project};
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use ruau_sandbox::{EXAMPLES, Example, Project};
 
-    use super::{MAX_SOURCE_BYTES, Shared, fragment, parse};
+    use super::{MAX_SOURCE_BYTES, Shared, parse};
+
+    /// The fragment of a link to `project`, with its leading `#`. `example` is
+    /// the example that the project is, when it is unchanged.
+    ///
+    /// Returns `None` when the sources are too long for a link.
+    fn fragment(project: &Project, example: Option<&Example>) -> Option<String> {
+        if let Some(example) = example {
+            return Some(format!("#example={}", example.slug));
+        }
+        let bytes = project
+            .files
+            .iter()
+            .map(|file| file.source.len())
+            .sum::<usize>();
+        if bytes > MAX_SOURCE_BYTES {
+            return None;
+        }
+        let files = project
+            .files
+            .iter()
+            .map(|file| (file.name.as_str(), file.source.as_str()))
+            .collect::<Vec<_>>();
+        let json = serde_json::to_vec(&files).ok()?;
+        Some(format!("#code={}", URL_SAFE_NO_PAD.encode(json)))
+    }
 
     #[test]
     fn a_link_to_an_example_names_its_slug() {

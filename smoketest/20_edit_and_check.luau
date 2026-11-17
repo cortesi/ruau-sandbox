@@ -1,5 +1,10 @@
 -- A replaced source checks live: a valid program runs and prints, and a broken
 -- one shows its problems without a run.
+-- The number of the last run, which the app does not show.
+local function run_number(): number
+    return eguidev.diagnostic("sandbox.state").last_run.number
+end
+
 eguidev.fixture("sandbox.default")
 
 local editor = eguidev.widget("editor.source")
@@ -17,12 +22,16 @@ local valid = table.concat({
 }, "\n")
 editor:set_value(valid)
 editor:expect({ value = valid })
-eguidev.widget("examples.current"):expect({ value = "Welcome (edited)" })
+eguidev.widget("examples.menu"):expect({ label = "Welcome" })
+eguidev.widget("examples.edited"):expect({ visible = true })
 eguidev.widget("output.stale"):expect({ visible = true })
 eguidev.widget("status.check"):expect({ value = "No problems" })
 
-eguidev.widget("action.run"):click()
-eguidev.widget("output.status"):expect({ value = "Run 2 · ok" })
+-- After an edit, the play button runs the edited program.
+eguidev.widget("action.play"):expect({ label = "Run" })
+eguidev.widget("action.play"):click()
+assert(run_number() == 2, "play should run the edited program")
+eguidev.widget("output.status"):expect({ value = "Finished" })
 local output = eguidev.widget("output.text"):expect({ value = "value = 15" })
 assert(output ~= nil)
 eguidev.widget("output.stale"):expect({ present = false })
@@ -38,7 +47,8 @@ local check = eguidev.widget("status.check"):expect({ value = "2 errors" })
 assert(check ~= nil)
 -- The checker runs on each edit; the program does not run.
 eguidev.widget("tab.output"):expect({ selected = true })
-eguidev.widget("output.status"):expect({ value = "Run 2 · ok" })
+eguidev.widget("output.status"):expect({ value = "Finished" })
+assert(run_number() == 2, "an edit should not run the program")
 eguidev.widget("output.stale"):expect({ visible = true })
 
 -- The Problems tab shows the count in a badge.
