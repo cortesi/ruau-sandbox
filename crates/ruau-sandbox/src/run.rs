@@ -400,7 +400,7 @@ fn runtime_failure(error: &ExecError) -> RuntimeFailure {
         };
     };
     RuntimeFailure {
-        message: script_error.message(),
+        message: script_error.display_message(),
         traceback: script_error.frames().iter().map(frame).collect(),
     }
 }
