@@ -1,0 +1,750 @@
+{
+  "title": "Ruau Sandbox",
+  "complete": true,
+  "sizes": [
+    {
+      "name": "wide",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "name": "compact",
+      "width": 960,
+      "height": 640
+    }
+  ],
+  "index_size": "wide",
+  "pages": [
+    {
+      "id": "readme",
+      "group": "Editor",
+      "title": "Welcome example",
+      "caption": "The welcome example two seconds into its animation, with the inferred type of `sunflower` in a hover.",
+      "tags": [
+        "readme",
+        "hover",
+        "canvas"
+      ],
+      "fixture": "sandbox.default",
+      "params": {
+        "times": false
+      },
+      "script": "10_readme.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "readme-wide-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "editor.hover",
+                "editor.source"
+              ]
+            }
+          ]
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "readme-thumb.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "problems",
+      "group": "Panels",
+      "title": "Problems",
+      "caption": "The example with deliberate type errors: the checker lists each problem, and the editor marks its line.",
+      "tags": [
+        "error",
+        "checker"
+      ],
+      "fixture": "sandbox.error",
+      "params": {
+        "times": false
+      },
+      "script": "20_panels.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "problems-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "problems-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "problems-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "bytecode",
+      "group": "Panels",
+      "title": "Bytecode",
+      "caption": "The bytecode listing of the welcome example at optimization level 1.",
+      "tags": [
+        "bytecode"
+      ],
+      "fixture": "sandbox.default",
+      "params": {
+        "times": false
+      },
+      "script": "20_panels.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "bytecode-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "bytecode-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "bytecode-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "gas",
+      "group": "Panels",
+      "title": "Gas profile",
+      "caption": "The gas of the last run by source line, most expensive first, against the budget.",
+      "tags": [
+        "gas"
+      ],
+      "fixture": "example.gas-profile",
+      "params": {
+        "times": false
+      },
+      "script": "20_panels.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "gas-wide-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "gas.row.26",
+                "app.status"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.28"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.29"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.30"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.31"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.32"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.33"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.34"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.35"
+              ]
+            }
+          ]
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "gas-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "gas-compact-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "gas.row.19",
+                "app.status"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.20"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.21"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.22"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.23"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.24"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.25"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.26"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.27"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.28"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.29"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.30"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.31"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.32"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.33"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.34"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.35"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host-api",
+      "group": "Panels",
+      "title": "Host API",
+      "caption": "The declaration of the `canvas` host module.",
+      "tags": [
+        "api"
+      ],
+      "fixture": "sandbox.default",
+      "params": {
+        "times": false
+      },
+      "script": "20_panels.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "host-api-wide-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "api.declaration",
+                "app.status"
+              ]
+            }
+          ]
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "host-api-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "host-api-compact-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "api.declaration",
+                "app.status"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "api.declaration"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fractal-tree",
+      "group": "Graphics",
+      "title": "Fractal tree",
+      "caption": "A recursive tree drawn in one run.",
+      "tags": [
+        "canvas"
+      ],
+      "fixture": "example.fractal-tree",
+      "params": {
+        "times": false
+      },
+      "script": "30_graphics.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "fractal-tree-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "fractal-tree-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "fractal-tree-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "torus",
+      "group": "Graphics",
+      "title": "Torus",
+      "caption": "A shaded torus, half a second into its turn.",
+      "tags": [
+        "canvas",
+        "animation"
+      ],
+      "fixture": "example.torus",
+      "params": {
+        "times": false
+      },
+      "script": "30_graphics.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "torus-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "torus-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "torus-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "mandelbrot",
+      "group": "Graphics",
+      "title": "Mandelbrot",
+      "caption": "The Mandelbrot set after the 120 frames that draw its rows.",
+      "tags": [
+        "canvas",
+        "animation"
+      ],
+      "fixture": "example.mandelbrot",
+      "params": {
+        "times": false
+      },
+      "script": "30_graphics.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "mandelbrot-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "mandelbrot-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "mandelbrot-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    }
+  ],
+  "removed": [],
+  "failures": []
+}

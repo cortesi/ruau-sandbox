@@ -54,21 +54,21 @@ edev smoke
 script starts from a fixture: `sandbox.default`, `sandbox.error`, or
 `example.<slug>` for an example.
 
-## README screenshot
+## Gallery
 
-`scripts/readme-screenshot.luau` makes the screenshot at the top of the
-README. It opens the welcome example in a window of 1280 by 800 points, steps
-its animation 120 frames, hovers `sunflower` to show its type, and captures
-the window at full resolution as a PNG. Regenerate it after a change to the
-UI or to the welcome example:
+`edev gallery` captures the screens of the app from the scripts in
+`smoketest/gallery/`, and publishes them to `gallery/index.html`. Run it after
+a change to the UI or to an example that a page shows, and review the pages
+that it marks as changed. `edev smoke` runs the same pages as checks.
 
 ```sh
-edev eval --out-dir docs/images scripts/readme-screenshot.luau
+edev gallery
 ```
 
-The command writes `docs/images/readme-screenshot-img_0.png`. The README of
-Ruau shows the same file from the `main` branch of this repository, so keep
-its name.
+A run also writes the `readme` page to
+`docs/images/readme-screenshot-img_0.png`, the screenshot at the top of the
+README. The README of Ruau shows the same file from the `main` branch of this
+repository, so keep its path.
 
 ## Dependencies
 

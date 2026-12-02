@@ -78,7 +78,13 @@ impl Analysis {
         // An expression that failed the check has the error type, which
         // says nothing more than the diagnostic at the same place.
         let summary = |ty| Some(types.arena.summary(ty)).filter(|text| text != ERROR_TYPE);
-        let here = || type_at_position(module, position).and_then(summary);
+        let here = || {
+            // The query allocates the type that it presents, so it runs in a
+            // copy of the arena.
+            let mut arena = types.arena.clone();
+            let ty = type_at_position(module, &mut arena, position)?;
+            Some(arena.summary(ty)).filter(|text| text != ERROR_TYPE)
+        };
         let Some(binding) = find_binding_at_position(module, position) else {
             return here();
         };

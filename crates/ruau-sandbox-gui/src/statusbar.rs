@@ -32,16 +32,18 @@ pub fn show(ui: &mut Ui, state: &AppState) {
             let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
             ui.painter().circle_filled(dot.center(), 4.0, color);
             ui.dev_label("status.check", RichText::new(text).color(color).small());
-            ui.dev_label(
-                "status.check_time",
-                RichText::new(format!(
-                    "checked in {}",
-                    widgets::duration(state.check_time)
-                ))
-                .color(theme::FAINT)
-                .small(),
-            )
-            .on_hover_text("The checker runs on each edit");
+            if state.show_times {
+                ui.dev_label(
+                    "status.check_time",
+                    RichText::new(format!(
+                        "checked in {}",
+                        widgets::duration(state.check_time)
+                    ))
+                    .color(theme::FAINT)
+                    .small(),
+                )
+                .on_hover_text("The checker runs on each edit");
+            }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(

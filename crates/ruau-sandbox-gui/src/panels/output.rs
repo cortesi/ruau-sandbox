@@ -1,6 +1,8 @@
 //! The Output tab: one card that holds the controls of a run, what the run
 //! drew, and what it printed and returned.
 
+use std::time::Duration;
+
 use egui::{CornerRadius, Frame, Key, KeyboardShortcut, Margin, Modifiers, RichText, Stroke, Ui};
 use eguidev::{DevUiExt, WidgetMeta, WidgetRole, WidgetRoleMeta, WidgetValue};
 use ruau_sandbox::{Frame as TraceFrame, RunStats, display_name};
@@ -130,7 +132,8 @@ fn show_controls(ui: &mut Ui, state: &AppState, record: Option<&RunRecord>) -> O
                 if let Some(record) = record
                     && let Some(stats) = record.outcome.stats
                 {
-                    show_gas(ui, stats, record, animated);
+                    let elapsed = state.show_times.then_some(record.elapsed);
+                    show_gas(ui, stats, elapsed, animated);
                 }
             });
         });
@@ -197,7 +200,7 @@ fn show_add_gas(ui: &mut Ui, state: &AppState) -> bool {
 /// Shows the gas of the run as a meter that fills toward its budget. An
 /// animated run shows only its budget, so that no text changes from frame
 /// to frame: the numbers are in the hover of the meter and in the Gas tab.
-fn show_gas(ui: &mut Ui, stats: RunStats, record: &RunRecord, animated: bool) {
+fn show_gas(ui: &mut Ui, stats: RunStats, elapsed: Option<Duration>, animated: bool) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("gas").color(theme::MUTED).small());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -212,7 +215,7 @@ fn show_gas(ui: &mut Ui, stats: RunStats, record: &RunRecord, animated: bool) {
             } else {
                 ui.dev_label(
                     "output.stats",
-                    RichText::new(stats_text(stats, record))
+                    RichText::new(stats_text(stats, elapsed))
                         .color(theme::MUTED)
                         .small(),
                 )
@@ -246,15 +249,19 @@ fn show_body(ui: &mut Ui, state: &mut AppState, record: &RunRecord) {
     show_console(ui, state, record);
 }
 
-/// The gas, the memory, and the time of a run.
-fn stats_text(stats: RunStats, record: &RunRecord) -> String {
-    format!(
-        "{} of {} gas · peak {} · {}",
+/// The gas, the memory, and, when given, the time of a run.
+fn stats_text(stats: RunStats, elapsed: Option<Duration>) -> String {
+    let mut text = format!(
+        "{} of {} gas · peak {}",
         widgets::grouped(stats.gas_spent),
         widgets::grouped(stats.limits.gas),
         widgets::bytes(stats.peak_memory_bytes),
-        widgets::duration(record.elapsed),
-    )
+    );
+    if let Some(elapsed) = elapsed {
+        text.push_str(" · ");
+        text.push_str(&widgets::duration(elapsed));
+    }
+    text
 }
 
 /// Shows the printed lines, the returned values, and the error of the run.

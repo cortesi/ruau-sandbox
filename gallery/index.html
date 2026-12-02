@@ -1,0 +1,1293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ruau Sandbox gallery</title>
+<style>/* The viewer stays behind the captures: a neutral dark ground, one cool
+   accent, and warm only for the things that need attention. */
+:root {
+  --backdrop: #0f1012;
+  --background: #15171a;
+  --surface: #1c1f23;
+  --border: #2c3036;
+  --border-strong: #3c424a;
+  --text: #e7e9ec;
+  --text-soft: #c9ced4;
+  --text-secondary: #9aa1a9;
+  --text-muted: #6b727a;
+  --cool: #59b8e0;
+  --cool-dark: #1d3a47;
+  --warm: #e0a45c;
+  --warm-dark: #463826;
+  --new: #7ad08a;
+  --new-dark: #1f3d26;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--backdrop);
+  color: var(--text);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+header {
+  padding: 32px 32px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+header h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.01em; }
+header p { margin: 4px 0 0; color: var(--text-secondary); }
+
+#filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+
+#filters button, .tabs button, #close, .step {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#filters button[aria-pressed="true"], .tabs button[aria-pressed="true"] {
+  background: var(--cool-dark);
+  border-color: var(--cool-dark);
+  color: var(--cool);
+}
+
+main { padding-bottom: 48px; }
+
+.group[hidden], .cell[hidden] { display: none; }
+
+h2 {
+  margin: 32px 32px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 20px;
+  padding: 0 32px;
+}
+
+.cell {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.cell:hover, .cell:focus { border-color: var(--border-strong); outline: none; }
+.cell:focus-visible { border-color: var(--cool); box-shadow: 0 0 0 2px var(--cool-dark); }
+.cell[data-status="changed"] { border-color: var(--warm-dark); }
+.cell[data-status="new"] { border-color: var(--new-dark); }
+
+.cell img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  object-position: top center;
+  background: repeating-conic-gradient(#181a1d 0 25%, #1d2024 0 50%) 0 0 / 16px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cell figcaption { display: block; padding: 12px 14px 14px; }
+.cell figcaption strong { display: block; font-size: 14px; font-weight: 600; }
+.cell figcaption .caption { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 13px; }
+
+.badge {
+  display: inline-block;
+  margin: 8px 6px 0 0;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--cool-dark);
+  color: var(--cool);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.badge.warn, .badge.changed { background: var(--warm-dark); color: var(--warm); }
+.badge.new { background: var(--new-dark); color: var(--new); }
+.badge.tag { background: var(--surface); color: var(--text-muted); border: 1px solid var(--border); }
+
+.failures, .removed {
+  margin: 24px 32px 0;
+  padding: 14px 18px;
+  border-radius: 8px;
+}
+
+.failures { border: 1px solid var(--warm-dark); background: var(--warm-dark); color: var(--warm); }
+.failures ul { margin: 8px 0 0; padding-left: 20px; }
+.removed { border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); }
+.failures code, .removed code { font-family: var(--mono); }
+
+/* Detail overlay */
+#overlay {
+  position: fixed;
+  inset: 0;
+  display: none;
+  grid-template-rows: auto 1fr;
+  background: var(--backdrop);
+  z-index: 10;
+}
+
+#overlay.open { display: grid; }
+
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+
+#bar h3 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+#bar .caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+#bar #close, #bar #frames, #bar .tabs { flex: none; }
+
+.tabs { display: flex; gap: 4px; }
+.tabs button:disabled, .step:disabled { opacity: 0.35; cursor: default; }
+
+#stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  overflow: hidden;
+}
+
+#viewport {
+  min-width: 0;
+  overflow: auto;
+  padding: 20px;
+  background: var(--backdrop);
+  text-align: center;
+}
+
+#viewport img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: repeating-conic-gradient(#181a1d 0 25%, #1d2024 0 50%) 0 0 / 16px 16px;
+}
+
+#meta {
+  overflow: auto;
+  padding: 20px;
+  border-left: 1px solid var(--border);
+  background: var(--background);
+  font-size: 13px;
+}
+
+#meta h4 {
+  margin: 20px 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+#meta h4:first-child { margin-top: 0; }
+#meta dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+#meta dt { color: var(--text-muted); }
+#meta dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-all; }
+#meta .issue { margin-bottom: 8px; color: var(--warm); }
+#meta .issue code { display: block; color: var(--text-muted); font-size: 11px; }
+#meta .none { color: var(--text-muted); }
+
+#frames { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+
+@media (max-width: 900px) {
+  #stage { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  #meta { border-left: none; border-top: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+<header><h1>Ruau Sandbox</h1><p>8 pages, 23 images, 2 window sizes.</p>
+<nav id="filters" aria-label="Filter pages"><button data-filter="all" aria-pressed="true">All 8</button><button data-filter="changed" aria-pressed="false">Changed 0</button><button data-filter="tag:animation" aria-pressed="false">#animation</button><button data-filter="tag:api" aria-pressed="false">#api</button><button data-filter="tag:bytecode" aria-pressed="false">#bytecode</button><button data-filter="tag:canvas" aria-pressed="false">#canvas</button><button data-filter="tag:checker" aria-pressed="false">#checker</button><button data-filter="tag:error" aria-pressed="false">#error</button><button data-filter="tag:gas" aria-pressed="false">#gas</button><button data-filter="tag:hover" aria-pressed="false">#hover</button><button data-filter="tag:readme" aria-pressed="false">#readme</button></nav></header>
+<main>
+<section class="group">
+<h2>Editor</h2>
+<div class="grid">
+<figure class="cell" data-page="readme" data-status="unchanged" data-tags="readme hover canvas" tabindex="0">
+<img loading="lazy" src="readme-thumb.jpg" alt="Welcome example">
+<figcaption><strong>Welcome example</strong><span class="caption">The welcome example two seconds into its animation, with the inferred type of `sunflower` in a hover.</span><span class="badge warn">1 layout</span><span class="badge tag">#readme</span><span class="badge tag">#hover</span><span class="badge tag">#canvas</span></figcaption>
+</figure>
+</div>
+</section>
+<section class="group">
+<h2>Panels</h2>
+<div class="grid">
+<figure class="cell" data-page="problems" data-status="unchanged" data-tags="error checker" tabindex="0">
+<img loading="lazy" src="problems-thumb.jpg" alt="Problems">
+<figcaption><strong>Problems</strong><span class="caption">The example with deliberate type errors: the checker lists each problem, and the editor marks its line.</span><span class="badge tag">#error</span><span class="badge tag">#checker</span></figcaption>
+</figure>
+<figure class="cell" data-page="bytecode" data-status="unchanged" data-tags="bytecode" tabindex="0">
+<img loading="lazy" src="bytecode-thumb.jpg" alt="Bytecode">
+<figcaption><strong>Bytecode</strong><span class="caption">The bytecode listing of the welcome example at optimization level 1.</span><span class="badge tag">#bytecode</span></figcaption>
+</figure>
+<figure class="cell" data-page="gas" data-status="unchanged" data-tags="gas" tabindex="0">
+<img loading="lazy" src="gas-thumb.jpg" alt="Gas profile">
+<figcaption><strong>Gas profile</strong><span class="caption">The gas of the last run by source line, most expensive first, against the budget.</span><span class="badge warn">26 layout</span><span class="badge tag">#gas</span></figcaption>
+</figure>
+<figure class="cell" data-page="host-api" data-status="unchanged" data-tags="api" tabindex="0">
+<img loading="lazy" src="host-api-thumb.jpg" alt="Host API">
+<figcaption><strong>Host API</strong><span class="caption">The declaration of the `canvas` host module.</span><span class="badge warn">3 layout</span><span class="badge tag">#api</span></figcaption>
+</figure>
+</div>
+</section>
+<section class="group">
+<h2>Graphics</h2>
+<div class="grid">
+<figure class="cell" data-page="fractal-tree" data-status="unchanged" data-tags="canvas" tabindex="0">
+<img loading="lazy" src="fractal-tree-thumb.jpg" alt="Fractal tree">
+<figcaption><strong>Fractal tree</strong><span class="caption">A recursive tree drawn in one run.</span><span class="badge tag">#canvas</span></figcaption>
+</figure>
+<figure class="cell" data-page="torus" data-status="unchanged" data-tags="canvas animation" tabindex="0">
+<img loading="lazy" src="torus-thumb.jpg" alt="Torus">
+<figcaption><strong>Torus</strong><span class="caption">A shaded torus, half a second into its turn.</span><span class="badge tag">#canvas</span><span class="badge tag">#animation</span></figcaption>
+</figure>
+<figure class="cell" data-page="mandelbrot" data-status="unchanged" data-tags="canvas animation" tabindex="0">
+<img loading="lazy" src="mandelbrot-thumb.jpg" alt="Mandelbrot">
+<figcaption><strong>Mandelbrot</strong><span class="caption">The Mandelbrot set after the 120 frames that draw its rows.</span><span class="badge tag">#canvas</span><span class="badge tag">#animation</span></figcaption>
+</figure>
+</div>
+</section>
+</main>
+<div id="overlay" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+<div id="bar">
+<button id="close" title="Close (Escape)">Close</button>
+<h3 id="detail-title"></h3>
+<span class="caption" id="detail-caption"></span>
+<div id="frames" hidden><button class="step" id="prev-frame" title="Previous frame ([)">&#8593;</button><span id="frame-label"></span><button class="step" id="next-frame" title="Next frame (])">&#8595;</button></div>
+<div class="tabs" id="sizes"></div>
+</div>
+<div id="stage">
+<div id="viewport"><img id="detail-image" alt=""></div>
+<div id="meta"></div>
+</div>
+</div>
+
+<script id="manifest" type="application/json">{
+  "title": "Ruau Sandbox",
+  "complete": true,
+  "sizes": [
+    {
+      "name": "wide",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "name": "compact",
+      "width": 960,
+      "height": 640
+    }
+  ],
+  "index_size": "wide",
+  "pages": [
+    {
+      "id": "readme",
+      "group": "Editor",
+      "title": "Welcome example",
+      "caption": "The welcome example two seconds into its animation, with the inferred type of `sunflower` in a hover.",
+      "tags": [
+        "readme",
+        "hover",
+        "canvas"
+      ],
+      "fixture": "sandbox.default",
+      "params": {
+        "times": false
+      },
+      "script": "10_readme.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "readme-wide-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "editor.hover",
+                "editor.source"
+              ]
+            }
+          ]
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "readme-thumb.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "problems",
+      "group": "Panels",
+      "title": "Problems",
+      "caption": "The example with deliberate type errors: the checker lists each problem, and the editor marks its line.",
+      "tags": [
+        "error",
+        "checker"
+      ],
+      "fixture": "sandbox.error",
+      "params": {
+        "times": false
+      },
+      "script": "20_panels.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "problems-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "problems-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "problems-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "bytecode",
+      "group": "Panels",
+      "title": "Bytecode",
+      "caption": "The bytecode listing of the welcome example at optimization level 1.",
+      "tags": [
+        "bytecode"
+      ],
+      "fixture": "sandbox.default",
+      "params": {
+        "times": false
+      },
+      "script": "20_panels.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "bytecode-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "bytecode-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "bytecode-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "gas",
+      "group": "Panels",
+      "title": "Gas profile",
+      "caption": "The gas of the last run by source line, most expensive first, against the budget.",
+      "tags": [
+        "gas"
+      ],
+      "fixture": "example.gas-profile",
+      "params": {
+        "times": false
+      },
+      "script": "20_panels.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "gas-wide-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "gas.row.26",
+                "app.status"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.28"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.29"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.30"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.31"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.32"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.33"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.34"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.35"
+              ]
+            }
+          ]
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "gas-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "gas-compact-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "gas.row.19",
+                "app.status"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.20"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.21"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.22"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.23"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.24"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.25"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.26"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.27"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.28"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.29"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.30"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.31"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.32"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.33"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.34"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "gas.row.35"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "host-api",
+      "group": "Panels",
+      "title": "Host API",
+      "caption": "The declaration of the `canvas` host module.",
+      "tags": [
+        "api"
+      ],
+      "fixture": "sandbox.default",
+      "params": {
+        "times": false
+      },
+      "script": "20_panels.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "host-api-wide-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "api.declaration",
+                "app.status"
+              ]
+            }
+          ]
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "host-api-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "host-api-compact-1.jpg",
+          "issues": [
+            {
+              "kind": "overlap",
+              "message": "Widgets overlap",
+              "widgets": [
+                "api.declaration",
+                "app.status"
+              ]
+            },
+            {
+              "kind": "offscreen",
+              "message": "Widget is outside the viewport",
+              "widgets": [
+                "api.declaration"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fractal-tree",
+      "group": "Graphics",
+      "title": "Fractal tree",
+      "caption": "A recursive tree drawn in one run.",
+      "tags": [
+        "canvas"
+      ],
+      "fixture": "example.fractal-tree",
+      "params": {
+        "times": false
+      },
+      "script": "30_graphics.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "fractal-tree-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "fractal-tree-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "fractal-tree-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "torus",
+      "group": "Graphics",
+      "title": "Torus",
+      "caption": "A shaded torus, half a second into its turn.",
+      "tags": [
+        "canvas",
+        "animation"
+      ],
+      "fixture": "example.torus",
+      "params": {
+        "times": false
+      },
+      "script": "30_graphics.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "torus-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "torus-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "torus-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    },
+    {
+      "id": "mandelbrot",
+      "group": "Graphics",
+      "title": "Mandelbrot",
+      "caption": "The Mandelbrot set after the 120 frames that draw its rows.",
+      "tags": [
+        "canvas",
+        "animation"
+      ],
+      "fixture": "example.mandelbrot",
+      "params": {
+        "times": false
+      },
+      "script": "30_graphics.luau",
+      "status": "unchanged",
+      "shots": [
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "mandelbrot-wide-1.jpg",
+          "issues": []
+        },
+        {
+          "size": "wide",
+          "width": 1280.0,
+          "height": 800.0,
+          "actual_width": 1280.0,
+          "actual_height": 800.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": true,
+          "file": "mandelbrot-thumb.jpg",
+          "issues": []
+        },
+        {
+          "size": "compact",
+          "width": 960.0,
+          "height": 640.0,
+          "actual_width": 960.0,
+          "actual_height": 640.0,
+          "scale": 2.0,
+          "frame": 1,
+          "frames": 1,
+          "sampled": false,
+          "offset": 0.0,
+          "actual_offset": 0.0,
+          "thumbnail": false,
+          "file": "mandelbrot-compact-1.jpg",
+          "issues": []
+        }
+      ]
+    }
+  ],
+  "removed": [],
+  "failures": []
+}</script>
+<script>// Static viewer. The manifest is inlined, so the page opens from file://.
+(function () {
+  "use strict";
+
+  const manifest = JSON.parse(document.getElementById("manifest").textContent);
+  const pages = manifest.pages;
+  const index = new Map(pages.map((page, position) => [page.id, position]));
+  const ORDER = manifest.sizes.map((size) => size.name).concat(["native"]);
+
+  const overlay = document.getElementById("overlay");
+  const image = document.getElementById("detail-image");
+  const title = document.getElementById("detail-title");
+  const caption = document.getElementById("detail-caption");
+  const sizes = document.getElementById("sizes");
+  const frames = document.getElementById("frames");
+  const frameLabel = document.getElementById("frame-label");
+  const meta = document.getElementById("meta");
+
+  let position = 0;
+  let size = manifest.index_size;
+  let frame = 1;
+  // The pages that the filter shows, in manifest order. Arrow keys move
+  // through these.
+  let visible = pages.map((_, position) => position);
+
+  function shotsFor(page, name) {
+    return page.shots.filter((shot) => shot.size === name && !shot.thumbnail);
+  }
+
+  function sizeOf(page) {
+    if (shotsFor(page, size).length > 0) {
+      return size;
+    }
+    const found = ORDER.find((name) => shotsFor(page, name).length > 0);
+    return found || size;
+  }
+
+  function currentShot() {
+    const page = pages[position];
+    const shots = shotsFor(page, sizeOf(page));
+    if (shots.length === 0) {
+      return page.shots[0];
+    }
+    return shots[Math.min(frame, shots.length) - 1];
+  }
+
+  function text(tag, value, className) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    if (className) {
+      node.className = className;
+    }
+    return node;
+  }
+
+  function facts(page, shot) {
+    const list = document.createElement("dl");
+    const requested = shot.width + " x " + shot.height;
+    const observed = Math.round(shot.actual_width) + " x " + Math.round(shot.actual_height);
+    const window = shot.size === "native" || observed === requested
+      ? observed
+      : observed + " (asked " + requested + ")";
+    const rows = [
+      ["Page", page.id],
+      ["Status", page.status],
+      ["Script", page.script],
+      ["Fixture", page.fixture || "none"],
+      ["Window", window],
+      ["Scale", shot.scale + "x"],
+      ["Frame", shot.frame + " of " + shot.frames + (shot.sampled ? ", sampled" : "")],
+      ["Scroll", Math.round(shot.actual_offset) + " pt"],
+    ];
+    if (page.tags.length > 0) {
+      rows.push(["Tags", page.tags.join(", ")]);
+    }
+    for (const [key, value] of rows) {
+      list.appendChild(text("dt", key));
+      list.appendChild(text("dd", value));
+    }
+    for (const [key, value] of Object.entries(page.params)) {
+      list.appendChild(text("dt", key));
+      list.appendChild(text("dd", String(value)));
+    }
+    return list;
+  }
+
+  function renderMeta(page, shot) {
+    meta.replaceChildren();
+    meta.appendChild(text("h4", "Facts"));
+    meta.appendChild(facts(page, shot));
+    meta.appendChild(text("h4", "Layout"));
+    if (shot.issues.length === 0) {
+      meta.appendChild(text("p", "No layout issues.", "none"));
+      return;
+    }
+    for (const issue of shot.issues) {
+      const box = document.createElement("div");
+      box.className = "issue";
+      box.appendChild(text("div", issue.kind + ": " + issue.message));
+      box.appendChild(text("code", issue.widgets.join(", ")));
+      meta.appendChild(box);
+    }
+  }
+
+  function renderSizes(page) {
+    sizes.replaceChildren();
+    const shown = sizeOf(page);
+    for (const name of ORDER) {
+      const available = shotsFor(page, name).length > 0;
+      if (!available && name === "native") {
+        continue;
+      }
+      const button = document.createElement("button");
+      button.textContent = name;
+      button.disabled = !available;
+      button.setAttribute("aria-pressed", String(name === shown));
+      button.addEventListener("click", () => {
+        size = name;
+        frame = 1;
+        render();
+      });
+      sizes.appendChild(button);
+    }
+  }
+
+  function render() {
+    const page = pages[position];
+    const count = shotsFor(page, sizeOf(page)).length;
+    frame = Math.min(Math.max(frame, 1), Math.max(count, 1));
+    const shot = currentShot();
+    title.textContent = page.title;
+    caption.textContent = page.caption;
+    image.src = shot ? shot.file : "";
+    image.alt = page.title + (shot ? ", " + shot.size : "");
+    renderSizes(page);
+    frames.hidden = count < 2;
+    frameLabel.textContent = shot ? shot.frame + " / " + shot.frames : "";
+    document.getElementById("prev-frame").disabled = frame <= 1;
+    document.getElementById("next-frame").disabled = frame >= count;
+    if (shot) {
+      renderMeta(page, shot);
+    }
+    if (location.hash !== "#" + page.id) {
+      history.replaceState(null, "", "#" + page.id);
+    }
+  }
+
+  function open(id) {
+    if (!index.has(id)) {
+      return;
+    }
+    position = index.get(id);
+    frame = 1;
+    overlay.classList.add("open");
+    render();
+  }
+
+  function close() {
+    overlay.classList.remove("open");
+    history.replaceState(null, "", location.pathname);
+  }
+
+  function move(delta) {
+    const list = visible.length > 0 ? visible : pages.map((_, position) => position);
+    const at = Math.max(list.indexOf(position), 0);
+    position = list[(at + delta + list.length) % list.length];
+    frame = 1;
+    render();
+  }
+
+  function step(delta) {
+    const page = pages[position];
+    const count = shotsFor(page, sizeOf(page)).length;
+    frame = Math.min(Math.max(frame + delta, 1), Math.max(count, 1));
+    render();
+  }
+
+  function matches(cell, filter) {
+    if (filter === "all") {
+      return true;
+    }
+    if (filter === "changed") {
+      return cell.dataset.status !== "unchanged";
+    }
+    const tag = filter.slice("tag:".length);
+    return cell.dataset.tags.split(" ").includes(tag);
+  }
+
+  function applyFilter(filter) {
+    for (const button of document.querySelectorAll("#filters button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.filter === filter));
+    }
+    visible = [];
+    for (const cell of document.querySelectorAll(".cell")) {
+      const shown = matches(cell, filter);
+      cell.hidden = !shown;
+      if (shown) {
+        visible.push(index.get(cell.dataset.page));
+      }
+    }
+    for (const group of document.querySelectorAll(".group")) {
+      group.hidden = group.querySelector(".cell:not([hidden])") === null;
+    }
+  }
+
+  for (const button of document.querySelectorAll("#filters button")) {
+    button.addEventListener("click", () => applyFilter(button.dataset.filter));
+  }
+
+  for (const cell of document.querySelectorAll(".cell")) {
+    const id = cell.dataset.page;
+    cell.addEventListener("click", () => open(id));
+    cell.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open(id);
+      }
+    });
+  }
+
+  document.getElementById("close").addEventListener("click", close);
+  document.getElementById("prev-frame").addEventListener("click", () => step(-1));
+  document.getElementById("next-frame").addEventListener("click", () => step(1));
+
+  document.addEventListener("keydown", (event) => {
+    if (!overlay.classList.contains("open")) {
+      return;
+    }
+    const keys = {
+      Escape: close,
+      ArrowLeft: () => move(-1),
+      ArrowRight: () => move(1),
+      "[": () => step(-1),
+      "]": () => step(1),
+    };
+    const action = keys[event.key];
+    if (action) {
+      event.preventDefault();
+      action();
+    }
+  });
+
+  if (location.hash.length > 1) {
+    open(decodeURIComponent(location.hash.slice(1)));
+  }
+})();
+</script>
+</body>
+</html>

@@ -24,3 +24,22 @@ args = {}
 [mcp]
 verbose = false
 idle_shutdown_after_secs = 1200
+
+# The screenshot gallery (`edev gallery`). Its scripts run under `edev smoke`
+# too, as checks with no capture.
+[gallery]
+suite_dir = "./smoketest/gallery"
+out_dir = "./gallery"
+title = "Ruau Sandbox"
+index_size = "wide"
+sizes = [
+  { name = "wide", width = 1280, height = 800 },
+  { name = "compact", width = 960, height = 640 },
+]
+
+# The screenshot at the top of the README. The README of Ruau shows the same
+# file from the `main` branch, so keep its path.
+[[gallery.export]]
+page = "readme"
+size = "wide"
+path = "docs/images/readme-screenshot-img_0.png"

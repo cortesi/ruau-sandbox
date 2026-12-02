@@ -56,6 +56,9 @@ pub struct AppState {
     pub playback: Option<crate::state::Playback>,
     /// Whether an animation plays from its start.
     pub autoplay: bool,
+    /// Whether the view shows the wall-clock time of the check and of a run.
+    /// A fixture can turn it off, so that each capture shows the same text.
+    pub show_times: bool,
     /// Scroll position of the editor.
     pub editor_scroll: ScrollAreaState,
     /// Scroll position of the console.

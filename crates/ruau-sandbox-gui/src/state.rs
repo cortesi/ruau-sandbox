@@ -228,6 +228,9 @@ pub struct AppState {
     pub playback: Option<Playback>,
     /// Whether an animation plays from its start.
     pub autoplay: bool,
+    /// Whether the view shows the wall-clock time of the check and of a run.
+    /// A fixture can turn it off, so that each capture shows the same text.
+    pub show_times: bool,
     /// Scroll position of the editor.
     pub editor_scroll: ScrollAreaState,
     /// Scroll position of the console.
@@ -269,6 +272,7 @@ impl AppState {
             split_ratio: DEFAULT_SPLIT_RATIO,
             playback: None,
             autoplay: true,
+            show_times: true,
             editor_scroll: ScrollAreaState::default(),
             output_scroll: ScrollAreaState::default(),
             examples_scroll: ScrollAreaState::default(),
@@ -316,8 +320,10 @@ impl AppState {
     /// workspace and the budget of a run stay as the user set them.
     pub fn load_example(&mut self, example: &'static Example) {
         let (mut limits, split_ratio, autoplay) = (self.limits, self.split_ratio, self.autoplay);
+        let show_times = self.show_times;
         *self = Self::from_example(example);
         self.split_ratio = split_ratio;
+        self.show_times = show_times;
         self.set_autoplay(autoplay);
         // An example that sets its own gas budget keeps it.
         limits.gas = example.gas.unwrap_or(limits.gas);
